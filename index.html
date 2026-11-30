@@ -544,6 +544,18 @@
   .ar-dec:disabled{ opacity:.5; cursor:wait; }
   .bu-copia-btn{ border:none; background:transparent; cursor:pointer; padding:0 3px; margin-left:3px; font-size:0.9em; line-height:1; opacity:.65; vertical-align:middle; }
   .bu-copia-btn:hover{ opacity:1; }
+  /* Finestra bloccante durante gli invii */
+  .bu-blocco-ov{ position:fixed; inset:0; z-index:100000; background:rgba(10,18,40,.62); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); display:flex; align-items:center; justify-content:center; padding:16px; cursor:wait; }
+  .bu-blocco-box{ background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:18px; box-shadow:0 24px 60px rgba(0,0,0,.35); width:min(460px, 100%); padding:26px 24px 22px; text-align:center; cursor:default; }
+  .bu-blocco-tit{ margin:6px 0 8px; font-size:18px; }
+  .bu-blocco-msg{ color:var(--text-dim); font-size:14px; min-height:20px; }
+  .bu-blocco-avviso{ margin-top:12px; padding:9px 12px; border-radius:10px; background:color-mix(in srgb, #e08a00 16%, var(--card)); color:#a15c00; font-weight:700; font-size:13.5px; }
+  .bu-blocco-esito{ text-align:left; font-size:14.5px; margin:6px 0 14px; }
+  .bu-blocco-ok{ min-width:120px; }
+  .bu-blocco-spin{ width:42px; height:42px; margin:0 auto 6px; border-radius:50%; border:4px solid var(--border); border-top-color:var(--cyan); animation:buSpin .9s linear infinite; }
+  @keyframes buSpin{ to{ transform:rotate(360deg); } }
+  .bu-scuoti{ animation:buScuoti .4s; }
+  @keyframes buScuoti{ 20%,60%{ transform:translateX(-8px); } 40%,80%{ transform:translateX(8px); } }
   /* Iscrizione titoli a lancio */
   .il-pill{ display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; }
   .il-pill.ok{ background:color-mix(in srgb, #15934a 16%, var(--card)); color:#0f7a3b; }
@@ -12827,18 +12839,20 @@ async function trasmRifoInvia(overlay){
   const st = overlay.querySelector('#trr-status');
   const btn = overlay.querySelector('#trr-invia');
   btn.disabled = true;
+  const blocco = buInvioBloccante(`📤 Invio in rifornimento: ${somma(pronte)} copie per ${clienti} clienti`);
   try {
-    const { ok: nOk, falliti, righeReport } = await rifoInviaRighe(pronte, { onProgress: (m) => { st.textContent = m; } });
+    const { ok: nOk, falliti, righeReport } = await rifoInviaRighe(pronte, { onProgress: (m) => { st.textContent = m; blocco.msg(m); } });
     saltate.forEach(r => righeReport.push({ 'Cod. Cliente': r.clienteCode, 'EAN': r.ean, 'Copie': r.qta, 'Sc.Occ': r.sconto || '', 'Pag.Occ': r.pagamento || '', 'Riferimento': r.nOrdine || '', 'N. Ordine interno': '', 'Esito': 'SALTATA', 'BatchID / Errore': 'Editore non determinabile' }));
     scaricaReportTrasferimento(righeReport);
     st.innerHTML = `<b style="color:${falliti ? 'var(--danger)' : 'var(--ok)'};">${falliti ? '⚠️' : '✅'} Fatto: ${nOk} ordini inviati${falliti ? `, ${falliti} in errore` : ''}${saltate.length ? `, ${saltate.length} righe saltate` : ''}.</b> Il report Excel è stato scaricato.`;
     btn.textContent = '✅ Inviato';
     trasmRifo.clear();
-    await trasmCaricaRifoFatti();
-    trasmRender();
+    try { await trasmCaricaRifoFatti(); trasmRender(); } catch (_eR) { /* si aggiorna al prossimo caricamento */ }
+    await blocco.fine(`<p><b>${nOk}</b> ordin${nOk === 1 ? 'e inviato' : 'i inviati'} a Messaggerie${falliti ? `, <b style="color:var(--danger);">${falliti} in errore</b>` : ''}${saltate.length ? `, ${saltate.length} righe saltate (editore non determinabile)` : ''}.</p><p>Il report Excel con il dettaglio cliente per cliente è stato scaricato${falliti ? ': guarda la colonna Esito per gli errori' : ''}.</p>`, falliti > 0);
   } catch (e) {
     st.innerHTML = `<span style="color:var(--danger);">❌ ${escapeHtml(e.message)}</span>`;
     btn.disabled = false;
+    await blocco.fine(`<p>L'invio si è interrotto: <b>${escapeHtml(e.message || String(e))}</b>.</p><p>Prima di riprovare controlla in Consultazione ordini cosa è già arrivato a Messaggerie.</p>`, true);
   }
 }
 
@@ -21218,6 +21232,54 @@ async function rifoInviaRighe(pronte, opz = {}){
   return { ok, falliti, righeReport };
 }
 
+// Finestra bloccante per gli invii a Messaggerie: sfondo scurito, niente da cliccare finché
+// l'invio non è finito (un click o un tasto mostrano l'avviso), poi esito e OK per chiudere.
+function buInvioBloccante(titolo){
+  const ov = document.createElement('div');
+  ov.className = 'bu-blocco-ov';
+  ov.innerHTML = `<div class="bu-blocco-box" role="alertdialog" aria-modal="true" aria-live="polite">
+    <div class="bu-blocco-spin"></div>
+    <h3 class="bu-blocco-tit">${titolo}</h3>
+    <div class="bu-blocco-msg">Preparo l'invio…</div>
+    <div class="bu-blocco-avviso" style="display:none;">⏳ L'invio non è ancora finito: aspetta, non chiudere e non ricaricare la pagina.</div>
+    <div class="bu-blocco-esito" style="display:none;"></div>
+    <button type="button" class="btn-primary bu-blocco-ok" style="display:none;">OK</button>
+  </div>`;
+  document.body.appendChild(ov);
+  const box = ov.querySelector('.bu-blocco-box');
+  let finito = false, chiudi;
+  const avvisa = () => {
+    if (finito) return;
+    const a = ov.querySelector('.bu-blocco-avviso');
+    a.style.display = 'block';
+    box.classList.remove('bu-scuoti'); void box.offsetWidth; box.classList.add('bu-scuoti');
+  };
+  const suClick = (e) => { if (finito) return; e.stopPropagation(); e.preventDefault(); avvisa(); };
+  const suTasto = (e) => { if (finito) return; e.stopPropagation(); e.preventDefault(); avvisa(); };
+  const suUscita = (e) => { if (finito) return; e.preventDefault(); e.returnValue = ''; return ''; };
+  ov.addEventListener('mousedown', suClick, true);
+  ov.addEventListener('click', suClick, true);
+  document.addEventListener('keydown', suTasto, true);
+  window.addEventListener('beforeunload', suUscita);
+  const fineAttesa = new Promise(res => { chiudi = res; });
+  ov.querySelector('.bu-blocco-ok').addEventListener('click', () => { ov.remove(); chiudi(); });
+  return {
+    msg(t){ if (!finito) ov.querySelector('.bu-blocco-msg').textContent = t; },
+    fine(html, errore){
+      finito = true;
+      document.removeEventListener('keydown', suTasto, true);
+      window.removeEventListener('beforeunload', suUscita);
+      ov.querySelector('.bu-blocco-spin').style.display = 'none';
+      ov.querySelector('.bu-blocco-msg').style.display = 'none';
+      ov.querySelector('.bu-blocco-avviso').style.display = 'none';
+      ov.querySelector('.bu-blocco-tit').textContent = errore ? '⚠️ Invio finito con problemi' : '✅ Invio completato';
+      const es = ov.querySelector('.bu-blocco-esito'); es.innerHTML = html; es.style.display = 'block';
+      const ok = ov.querySelector('.bu-blocco-ok'); ok.style.display = 'inline-block'; ok.focus();
+      return fineAttesa;
+    },
+  };
+}
+
 async function runConvTrasferimento(){
   const statusEl = document.getElementById('conv-invio-status');
   statusEl.style.color = '';
@@ -21239,11 +21301,19 @@ async function runConvTrasferimento(){
   if (!confirm(confirmMsg)) return;
   const btn = document.getElementById('conv-trasferisci-btn');
   btn.disabled = true; btn.textContent = 'Invio in corso...'; statusEl.textContent = '';
+  const blocco = buInvioBloccante(`📤 Invio in rifornimento: ${pronte.length} prenotazioni, ${totCopie} copie`);
   // Raggruppiamo per cliente + utenza Messaggerie + N. Ordine: se un cliente
   // ha lo stesso riferimento su tutti i titoli diventa un unico ordine; se ha
   // riferimenti diversi per titoli diversi, li dividiamo in ordini separati
   // invece di perdere il dato (prima orderReference era fisso a '', bug).
-  const esito = await rifoInviaRighe(pronte, { cedolaNome: convState.cedolaNome, giroNome: convState.giroNome, onProgress: (m) => { if (/^Invio in corso/.test(m)) btn.textContent = m; else statusEl.textContent = m; } });
+  let esito;
+  try {
+    esito = await rifoInviaRighe(pronte, { cedolaNome: convState.cedolaNome, giroNome: convState.giroNome, onProgress: (m) => { blocco.msg(m); if (/^Invio in corso/.test(m)) btn.textContent = m; else statusEl.textContent = m; } });
+  } catch (eInv) {
+    await blocco.fine(`<p>L'invio si è interrotto: <b>${escapeHtml(eInv.message || String(eInv))}</b>.</p><p>Prima di riprovare controlla in Consultazione ordini cosa è già arrivato a Messaggerie.</p>`, true);
+    btn.disabled = false; btn.textContent = '📤 Trasferisci in rifornimento';
+    return;
+  }
   const { ok, falliti, righeReport } = esito;
 
   saltate.forEach(riga => {
@@ -21257,7 +21327,7 @@ async function runConvTrasferimento(){
   statusEl.textContent = `Fatto: ${ok} ordine/i, ${falliti} in errore${saltate.length ? `, ${saltate.length} riga/righe saltate` : ''}. Scarico il report Excel con il dettaglio completo...`;
   statusEl.style.color = falliti ? 'var(--danger)' : 'var(--ok)';
   scaricaReportTrasferimento(righeReport);
-  showToast(`Conversione completata: ${ok} ordine/i, ${falliti} in errore${saltate.length ? `, ${saltate.length} saltate` : ''}.`, falliti>0);
+  await blocco.fine(`<p><b>${ok}</b> ordin${ok === 1 ? 'e inviato' : 'i inviati'} a Messaggerie${falliti ? `, <b style="color:var(--danger);">${falliti} in errore</b>` : ''}${saltate.length ? `, ${saltate.length} righe saltate (editore non determinabile)` : ''}.</p><p>Il report Excel con il dettaglio cliente per cliente è stato scaricato${falliti ? ': guarda la colonna Esito per gli errori' : ''}.</p>`, falliti > 0);
   // Reset del modulo di ricerca (EAN/Giro/Cedola/tabella), lasciando visibile
   // il messaggio di esito appena scritto sopra — vedi il resoconto subito,
   // senza dover premere Reset a mano prima della ricerca successiva.
