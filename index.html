@@ -9634,6 +9634,18 @@ async function atApriModifica(i){
   box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   try { await atRiempiTendine('at-m-', ed, { collana: card.editorialSeriesCode, genere: card.genre }); } catch (e) { showToast('Collane/generi non letti: ' + e.message, true); }
 }
+// Svuota la scheda Modifica: riquadro di modifica, campi di ricerca ed elenco titoli
+function atAzzeraModifica(){
+  atState.modifica = null;
+  atState.titoli = [];
+  const box = document.getElementById('at-m-box'); box.style.display = 'none'; box.innerHTML = '';
+  ['at-c-ean', 'at-c-testo'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  const ed = document.getElementById('at-c-editore'); if (ed) ed.value = '';
+  document.getElementById('at-c-tbody').innerHTML = '';
+  document.getElementById('at-c-card').style.display = 'none';
+  document.getElementById('at-c-status').textContent = '';
+  const ean = document.getElementById('at-c-ean'); if (ean) { ean.focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+}
 async function atSalvaModifica(){
   const m = atState.modifica; if (!m) return;
   const card = { ...m.card };
@@ -9649,9 +9661,10 @@ async function atSalvaModifica(){
   try {
     const d = await atCall({ azione: 'modifica', account: m.ed.account, titoli: [card] });
     const testo = atTestoRisposta(d.risposta);
-    msg.innerHTML = `✅ Modifiche inviate.${testo ? ' <span class="hint-inline">' + escapeHtml(testo).slice(0, 400) + '</span>' : ''}`;
-    m.orig = { ...card }; m.card = card;
-    document.querySelectorAll('#at-m-box .at-cambiato').forEach(el => el.classList.remove('at-cambiato'));
+    // salvato: la schermata si azzera per la prossima modifica, resta solo la conferma
+    atAzzeraModifica();
+    document.getElementById('at-c-status').innerHTML = `✅ Modifiche di <b>${escapeHtml(m.t.ean)}</b> ${escapeHtml(m.t.title || '')} salvate su Messaggerie (${cambiati.map(([, lab]) => escapeHtml(lab)).join(', ')}).${testo ? ' <span class="hint-inline">' + escapeHtml(testo).slice(0, 300) + '</span>' : ''}`;
+    showToast(`Modifiche di ${m.t.ean} salvate su Messaggerie.`);
   } catch (e) { msg.innerHTML = `<span style="color:var(--danger);">Non salvato: ${escapeHtml(e.message)}</span>`; }
 }
 
