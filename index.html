@@ -734,6 +734,10 @@
   #rif-cart-table td{ font-size:12px; padding:5px 3px; height:40px; }
   #rif-cart-table td[title]{ cursor:help; }
   #rif-cart-table td.rif-cart-ean{ font-variant-numeric:tabular-nums; }
+  .rif-cart-totale{ display:flex; justify-content:flex-end; align-items:center; gap:18px; flex-wrap:wrap; margin:10px 0 2px; padding:10px 14px; border-radius:12px;
+    background:color-mix(in srgb, #e0761b 10%, var(--card)); border:1px solid color-mix(in srgb, #e0761b 35%, var(--border)); font-size:14px; }
+  .rif-cart-totale-copie{ font-size:17px; color:#b45309; }
+  .rif-cart-totale-copie b{ font-size:21px; }
   .meli-cover{ width:26px; height:36px; object-fit:cover; border-radius:3px; display:block; background:var(--panel-alt,#eef1f4); cursor:zoom-in; }
   .meli-cover:hover{ filter:brightness(1.06); box-shadow:0 0 0 2px var(--blue,#00b4e8); }
   #meli-cover-lightbox{ display:none; position:fixed; inset:0; background:rgba(10,15,25,0.82); z-index:9999; align-items:center; justify-content:center; cursor:zoom-out; }
@@ -4009,14 +4013,14 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
           <p class="hint-inline" style="margin:4px 0 8px;">Sotto Sc.Occ e Pag.Occ trovi sconto e pagamento di <b>anagrafica</b> del cliente: scrivi un valore solo per <b>sostituirlo</b> in questo ordine.<span class="agente-hide"> <b>Sc.Tot.Des./Pag.Tot.Des.</b> = il totale che vuoi ottenere, l'occasionale lo calcoliamo noi.</span></p>
           <table id="rif-cart-table" class="meli-table">
             <colgroup>
-              <col style="width:10%"><col style="width:7%"><col style="width:10%"><col style="width:8.5%">
+              <col style="width:10%"><col style="width:10%"><col style="width:7%"><col style="width:8.5%">
               <col style="width:5.5%"><col style="width:5.5%"><col style="width:4.5%">
               <col style="width:5.5%"><col style="width:5%"><col class="rif-col-tdes" style="width:6%"><col style="width:7%">
               <col class="rif-col-tdes" style="width:6%"><col style="width:7%">
               <col style="width:4.5%"><col style="width:2.5%">
             </colgroup>
             <thead><tr>
-              <th>EAN</th><th>Autore</th><th>Titolo</th><th>Editore</th>
+              <th>EAN</th><th>Titolo</th><th>Autore</th><th>Editore</th>
               <th>Collana</th><th>Data pubbl.</th><th class="meli-cell-num">Dispon</th>
               <th class="meli-cell-num">Prezzo</th><th class="meli-cell-num">Q.tà copie</th>
               <th class="meli-cell-num rif-col-tdes" title="Sconto totale desiderato">Sc.Tot.Des.<br><span style="font-size:8px; text-transform:none; font-weight:400; opacity:.75;">(sconto totale desiderato)</span></th>
@@ -4028,6 +4032,7 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
             <tbody id="rif-cart-body"></tbody>
           </table>
           <div id="rif-cart-empty" class="empty-state">Nessun titolo nel carrello ancora.</div>
+          <div class="rif-cart-totale" id="rif-cart-totale" style="display:none;"></div>
           </div>
         </div>
 
@@ -7443,6 +7448,22 @@ async function runCarichiSearch(){
     const sheet = wb.Sheets[wb.SheetNames[0]];
     const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
     carichiState.columns = rows.length ? Object.keys(rows[0]) : [];
+    // Le colonne data arrivano come numero seriale Excel (46013 = 22/12/2025): si
+    // mostrano come gg/mm/aaaa e si ordinano sulla data vera (r.__iso[colonna]).
+    carichiState.dateCols = new Set(carichiState.columns.filter(c => /data|date/i.test(c)));
+    rows.forEach(r => {
+      r.__iso = {};
+      carichiState.dateCols.forEach(c => {
+        const v = r[c];
+        if (typeof v === 'number' && v > 20000 && v < 80000) {
+          const d = XLSX.SSF.parse_date_code(v);
+          if (d) { const p2 = (n) => String(n).padStart(2, '0'); r[c] = `${p2(d.d)}/${p2(d.m)}/${d.y}`; r.__iso[c] = `${d.y}-${p2(d.m)}-${p2(d.d)}`; }
+        } else {
+          const m = String(v ?? '').match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+          if (m) r.__iso[c] = `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+        }
+      });
+    });
     carichiState.rows = rows;
     carichiState.currentPage = 1;
     resultsCard.style.display = 'block';
@@ -7480,7 +7501,7 @@ function renderCarichiPage(){
 
   const start = (carichiState.currentPage - 1) * carichiState.pageSize;
   const pageItems = carichiState.rows.slice(start, start + carichiState.pageSize);
-  tbody.innerHTML = pageItems.map(r => '<tr>' + carichiState.columns.map(c => `<td>${escapeHtml(String(r[c] ?? ''))}</td>`).join('') + '</tr>').join('');
+  tbody.innerHTML = pageItems.map(r => '<tr>' + carichiState.columns.map(c => { const iso = r.__iso && r.__iso[c]; return `<td${iso ? ` data-sort="${iso}"` : ''}>${escapeHtml(String(r[c] ?? ''))}</td>`; }).join('') + '</tr>').join('');
 
   const totalPages = Math.max(1, Math.ceil(carichiState.rows.length / carichiState.pageSize));
   pagination.style.display = totalPages > 1 ? 'flex' : 'none';
@@ -10673,11 +10694,23 @@ function applyPagTotDesToRow(idx){
   row.paymentTerm = String(row.pagTotDes).trim();
 }
 
+// Totale dell'ordine in inserimento: titoli e copie (aggiornato a ogni modifica)
+function rifAggiornaTotale(){
+  const el = document.getElementById('rif-cart-totale');
+  if (!el) return;
+  const righe = state.rifCart || [];
+  const copie = righe.reduce((t, r) => t + (Number(r.quantity) || 0), 0);
+  const titoli = new Set(righe.map(r => r.ean)).size;
+  el.style.display = righe.length ? '' : 'none';
+  el.innerHTML = `<span>📚 <b>${titoli}</b> titol${titoli === 1 ? 'o' : 'i'}${righe.length !== titoli ? ` · ${righe.length} righe` : ''}</span><span class="rif-cart-totale-copie">Totale ordine: <b>${copie}</b> cop${copie === 1 ? 'ia' : 'ie'}</span>`;
+}
+
 function renderRifCart(){
   const tbody = document.getElementById('rif-cart-body');
   const emptyEl = document.getElementById('rif-cart-empty');
   tbody.innerHTML = '';
   emptyEl.style.display = state.rifCart.length ? 'none' : 'block';
+  rifAggiornaTotale();
   state.rifCart.forEach((row, idx) => {
     const tr = document.createElement('tr');
     const routingIcon = row.routingStatus === 'resolved' ? '✅'
@@ -10695,8 +10728,8 @@ function renderRifCart(){
       : `<span class="${availNum > 0 ? 'meli-avail-ok' : 'meli-avail-zero'}">${escapeHtml(String(row.availability))}</span>`;
     tr.innerHTML = `
       <td class="rif-cart-ean" title="${escapeHtml(row.ean)} — ${routingTitle}">${routingIcon} ${escapeHtml(row.ean)}</td>
-      <td title="${escapeHtml(row.author || '')}">${escapeHtml(row.author || '')}</td>
       <td class="meli-cell-title" title="${escapeHtml(row.title || '')}">${escapeHtml(row.title)}</td>
+      <td title="${escapeHtml(row.author || '')}">${escapeHtml(row.author || '')}</td>
       <td title="${escapeHtml(row.publisher || '')}">${escapeHtml(row.publisher || '')}</td>
       <td title="${escapeHtml(row.series || '')}">${escapeHtml(row.series || '')}</td>
       <td title="${escapeHtml(row.launchDate || '')}">${escapeHtml(String(row.launchDate || '').replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, (_m, a, m, g) => `${g}/${m}/${a.slice(2)}`))}</td>
@@ -10713,6 +10746,11 @@ function renderRifCart(){
     tr.querySelector('.rif-qty-input').addEventListener('change', (e) => {
       const v = parseInt(e.target.value, 10);
       state.rifCart[idx].quantity = Number.isFinite(v) && v > 0 ? v : 1;
+      rifAggiornaTotale();
+    });
+    tr.querySelector('.rif-qty-input').addEventListener('input', (e) => {
+      const v = parseInt(e.target.value, 10);
+      if (Number.isFinite(v) && v > 0) { state.rifCart[idx].quantity = v; rifAggiornaTotale(); }
     });
     tr.querySelector('.rif-sctotdes-input').addEventListener('change', (e) => {
       const v = e.target.value === '' ? null : parseFloat(e.target.value);
@@ -16331,8 +16369,8 @@ function enableColumnSort(theadId, tbodyId){
       const ca = a.children[colIdx], cb = b.children[colIdx];
       if (!ca || !cb) return 0;
       const fa = ca.querySelector('input, select'), fb = cb.querySelector('input, select');
-      const va = (fa ? fa.value : ca.textContent).trim();
-      const vb = (fb ? fb.value : cb.textContent).trim();
+      const va = (ca.dataset.sort ?? (fa ? fa.value : ca.textContent)).trim();
+      const vb = (cb.dataset.sort ?? (fb ? fb.value : cb.textContent)).trim();
       const na = parseFloat(va.replace(',', '.')), nb = parseFloat(vb.replace(',', '.'));
       const bothNumeric = va !== '' && vb !== '' && !isNaN(na) && !isNaN(nb);
       const cmp = bothNumeric ? (na - nb) : va.localeCompare(vb, 'it', { sensitivity: 'base' });
