@@ -1058,6 +1058,7 @@
   .rif-anag-sotto{ font-size:10.5px; color:var(--text-dim); margin-top:2px; white-space:nowrap; text-align:center; }
   .rif-add-cart{ background:var(--blue,#00b4e8); color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:14px; font-weight:700; padding:5px 8px; white-space:nowrap; line-height:1; }
   .rif-add-cart:hover{ filter:brightness(1.1); }
+  body:not(.bu-agente) .bu-solo-agente{ display:none; }
   .rif-cond{ display:flex; flex-wrap:wrap; gap:8px; }
   .rif-cond .ins-bulk input{ width:72px; }
   .ins-step-head{ display:flex; align-items:center; gap:8px; font-weight:700; font-size:16px; color:var(--text); padding-top:30px; }
@@ -3831,11 +3832,12 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
 
       <div class="card agente-hide" id="rif-massivo-card">
         <h3 style="margin-top:0;">📤 Inserimento ordine con Upload diretto Meli</h3>
-        <p class="hint-inline">Carica il template ufficiale Messaggerie <b>oppure un file qualsiasi</b> (es. l'ordine ricevuto dal cliente): le colonne vengono riconosciute in automatico come nel caricamento delle novità (EAN, copie, cliente, sconto, pagamento, n. ordine, tipo ordine, note), il file viene convertito nel template Meli e inviato, generando uno o più ordini a seconda di cliente/tipo ordine/editore. Se manca il cliente te lo chiedo; se manca il tipo ordine te lo chiedo.</p>
+        <p class="hint-inline">Carica il template ufficiale Messaggerie <b>oppure un file qualsiasi</b> (es. l'ordine ricevuto dal cliente): le colonne vengono riconosciute in automatico come nel caricamento delle novità (EAN, copie, cliente, sconto, pagamento, n. ordine, tipo ordine, note), il file viene convertito nel template Meli e inviato, generando uno o più ordini a seconda di cliente/tipo ordine/editore. Scegli il file e premi <b>Analizza file</b>: se mancano il cliente, il tipo ordine, lo sconto o il pagamento occasionale te li chiedo; poi vedi tutte le righe con la disponibilità, elimini quelle che non vuoi e confermi.<span class="ou-agente-only bu-solo-agente"> Gli agenti inseriscono solo ordini di tipo Rifornimento.</span></p>
         <p class="hint-inline">Tipi ordine supportati: Rifornimento, Deposito editore, Omaggi, Ordini Speciali, Ordini Speciali E, Reso ufficio editore, Rifo Magedi Scorta. <b>Campagna</b> e <b>Novità</b> non sono gestiti da questa sezione.</p>
         <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px;">
           <button type="button" class="btn-secondary btn-sm" id="rif-massivo-template-btn">📥 Scarica template</button>
           <input type="file" id="rif-massivo-file-input" accept=".xlsx,.xls,.csv,.ods,.pdf" style="display:block;" />
+          <button type="button" class="btn-primary btn-sm" id="rif-massivo-analizza-btn" disabled>🔍 Analizza file</button>
           <button type="button" class="btn-secondary btn-sm" id="rif-massivo-reset-btn" title="Pulisce anteprima, esiti e file scelto per un nuovo caricamento">🧹 Nuovo caricamento</button>
         </div>
         <p class="hint-inline" id="rif-massivo-error" style="color:var(--danger); font-weight:600; white-space:pre-line;"></p>
@@ -3851,6 +3853,7 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
             <tbody id="rif-massivo-preview-body"></tbody>
           </table>
           <p class="hint-inline" id="rif-massivo-preview-errors" style="color:var(--danger); font-weight:600; white-space:pre-line; margin-top:8px;"></p>
+          <div id="rif-massivo-righe" style="margin-top:12px;"></div>
           <button type="button" class="btn-primary" id="rif-massivo-invia-btn" style="margin-top:10px;">📤 Conferma e invia tutti gli ordini</button>
         </div>
 
@@ -5039,6 +5042,7 @@ function initApp(){
   document.getElementById('rif-template-download-btn').addEventListener('click', downloadRifTemplate);
   document.getElementById('rif-massivo-template-btn').addEventListener('click', downloadRifMassivoTemplate);
   document.getElementById('rif-massivo-file-input').addEventListener('change', handleRifMassivoFile);
+  document.getElementById('rif-massivo-analizza-btn').addEventListener('click', rifMassivoAnalizza);
   document.getElementById('rif-massivo-invia-btn').addEventListener('click', runRifMassivoInvio);
   document.getElementById('rif-massivo-conv-btn').addEventListener('click', rifMassivoScaricaConvertito);
   document.getElementById('rif-massivo-reset-btn').addEventListener('click', rifMassivoReset);
@@ -10301,20 +10305,39 @@ function rifMassivoReset(){
   log.innerHTML = ''; log.style.display = 'none';
   rifMassivoGroups = [];
   rifMassivoConvertito = null;
+  rifMassivoRighe = [];
+  const righeBox = document.getElementById('rif-massivo-righe'); if (righeBox) righeBox.innerHTML = '';
+  const an = document.getElementById('rif-massivo-analizza-btn'); if (an) { an.disabled = true; an.textContent = '🔍 Analizza file'; }
 }
 
-async function handleRifMassivoFile(e){
+// Upload diretto Meli: si sceglie il file, poi "Analizza file" (come Carica tante prenotazioni)
+let rifMassivoRighe = [], rifMassivoPrimaRiga = 2;
+function handleRifMassivoFile(e){
   const file = e.target.files[0];
+  document.getElementById('rif-massivo-error').textContent = '';
+  const convEl = document.getElementById('rif-massivo-conv');
+  if (convEl) convEl.style.display = 'none';
+  document.getElementById('rif-massivo-preview').style.display = 'none';
+  document.getElementById('rif-massivo-log').style.display = 'none';
+  document.getElementById('rif-massivo-log').innerHTML = '';
+  rifMassivoGroups = []; rifMassivoRighe = [];
+  rifMassivoConvertito = null;
+  document.getElementById('rif-massivo-analizza-btn').disabled = !file;
+}
+async function rifMassivoAnalizza(){
+  const fileIn = document.getElementById('rif-massivo-file-input');
+  const file = fileIn.files[0];
+  const e = { target: fileIn };
   const errorEl = document.getElementById('rif-massivo-error');
   const convEl = document.getElementById('rif-massivo-conv');
   errorEl.textContent = '';
   if (convEl) convEl.style.display = 'none';
   document.getElementById('rif-massivo-preview').style.display = 'none';
-  document.getElementById('rif-massivo-log').style.display = 'none';
-  document.getElementById('rif-massivo-log').innerHTML = '';
-  rifMassivoGroups = [];
+  rifMassivoGroups = []; rifMassivoRighe = [];
   rifMassivoConvertito = null;
-  if (!file) return;
+  if (!file) { errorEl.textContent = 'Scegli prima un file.'; return; }
+  const btnAn = document.getElementById('rif-massivo-analizza-btn');
+  btnAn.disabled = true; btnAn.textContent = 'Analisi in corso…';
 
   try {
     let righe, primaRiga = 2, zero = 0;
@@ -10322,27 +10345,93 @@ async function handleRifMassivoFile(e){
     if (!bulkIsPdf(file)) { const wb = XLSX.read(await readFileAsArrayBuffer(file), { type: 'array' }); wsMeli = wb.Sheets[wb.SheetNames[0]]; }
     if (wsMeli && rifMassivoIsTemplateMeli(wsMeli)) {
       // Template ufficiale: lettura per posizione di colonna (A-R).
-      righe = XLSX.utils.sheet_to_json(wsMeli, { header: 1, defval: '', range: 1 });
+      righe = XLSX.utils.sheet_to_json(wsMeli, { header: 1, defval: '', range: 1 })
+        .filter(r => !r.every(v => String(v ?? '').trim() === ''));
+      if (isAgente) righe.forEach(r => { if (!String(r[1] ?? '').trim()) r[1] = 'Rifornimento'; });
+      // codice cliente mancante: si cerca la libreria e vale per tutte le righe senza codice
+      const senzaCli = righe.filter(r => !String(r[0] ?? '').trim());
+      if (senzaCli.length) {
+        const cli = await bulkAskCliente(`${senzaCli.length} riga/righe del file senza codice cliente.`);
+        if (!cli) { errorEl.textContent = 'Caricamento annullato: codice cliente non inserito.'; return; }
+        senzaCli.forEach(r => { r[0] = String(cli.code).padStart(10, '0'); });
+      }
     } else {
       const conv = await rifMassivoDaFileLibero(file);
       if (!conv) { errorEl.textContent = 'Caricamento annullato.'; e.target.value = ''; return; }
       righe = conv.righe; zero = conv.zero; primaRiga = 1;
     }
-    const { groups, rowErrors } = rifMassivoRaggruppa(righe, primaRiga);
-    rifMassivoGroups = groups;
-    if (!rifMassivoGroups.length) {
-      errorEl.textContent = rowErrors.length ? 'Nessuna riga valida nel file:\n' + rowErrors.join('\n') : 'Nessuna riga trovata nel file.';
-      return;
+    // sconto e/o pagamento occasionale assenti in tutto il file: si chiede se aggiungerli a tutte le righe
+    const haSc = righe.some(r => String(r[5] ?? '').trim() !== ''), haPag = righe.some(r => String(r[6] ?? '').trim() !== '');
+    if (!haSc || !haPag) {
+      const occ = await bulkAskOccasionali(!haSc, !haPag);
+      if (!occ) { errorEl.textContent = 'Caricamento annullato.'; return; }
+      if (occ.sconto) righe.forEach(r => { if (String(r[5] ?? '').trim() === '') r[5] = occ.sconto; });
+      if (occ.pagamento) righe.forEach(r => { if (String(r[6] ?? '').trim() === '') r[6] = occ.pagamento; });
     }
+    rifMassivoRighe = righe; rifMassivoPrimaRiga = primaRiga;
     if (rifMassivoConvertito && convEl) {
       document.getElementById('rif-massivo-conv-text').textContent =
         `File convertito nel template Meli: ${righe.length} righe${zero ? ` (${zero} a quantità zero ignorate)` : ''}. Le righe vengono inviate a Messaggerie in questo formato.`;
       convEl.style.display = 'flex';
     }
-    renderRifMassivoPreview(rowErrors);
+    if (!rifMassivoRicalcola()) {
+      const { rowErrors } = rifMassivoRaggruppa(righe, primaRiga);
+      errorEl.textContent = rowErrors.length ? 'Nessuna riga valida nel file:\n' + rowErrors.join('\n') : 'Nessuna riga trovata nel file.';
+    }
   } catch (err) {
     errorEl.textContent = `Errore nella lettura del file: ${err.message}`;
+  } finally {
+    btnAn.disabled = !fileIn.files[0]; btnAn.textContent = '🔍 Analizza file';
   }
+}
+
+// Raggruppa di nuovo le righe (dopo l'analisi o dopo aver eliminato una riga) e ridisegna l'anteprima
+function rifMassivoRicalcola(){
+  const { groups, rowErrors } = rifMassivoRaggruppa(rifMassivoRighe, rifMassivoPrimaRiga);
+  rifMassivoGroups = groups;
+  if (!rifMassivoRighe.length) { document.getElementById('rif-massivo-preview').style.display = 'none'; return false; }
+  renderRifMassivoPreview(rowErrors);
+  rifMassivoRenderRighe(rowErrors);
+  return groups.length > 0;
+}
+function rifMassivoEliminaRiga(i){
+  rifMassivoRighe.splice(i, 1);
+  rifMassivoRicalcola();
+}
+// Elenco di tutte le righe del file con titolo, editore e disponibilità (da Messaggerie), con 🗑
+function rifMassivoRenderRighe(rowErrors){
+  const box = document.getElementById('rif-massivo-righe');
+  const motivo = {};
+  (rowErrors || []).forEach(e => { const m = String(e).match(/^Riga (\d+):\s*(.*)$/); if (m) motivo[Number(m[1])] = m[2]; });
+  const valide = rifMassivoRighe.filter((_r, i) => !motivo[i + rifMassivoPrimaRiga]);
+  const copie = valide.reduce((t, r) => t + (parseInt(r[4], 10) || 0), 0);
+  const info = (ean) => rifMassivoTitleCache[ean];
+  const disp = (ean) => { const x = info(ean); if (x === undefined) return '<span class="hint-inline">…</span>'; if (!x || x.availability == null) return '<span class="hint-inline">n.d.</span>'; const n = Number(x.availability); return `<span class="${n > 0 ? 'meli-avail-ok' : 'meli-avail-zero'}">${escapeHtml(String(x.availability))}</span>`; };
+  box.innerHTML = `<h4 style="margin:0 0 6px;">Righe da inviare: ${valide.length} righe · ${copie} copie${rifMassivoRighe.length > valide.length ? ` <span style="color:var(--danger); font-weight:600;">· ${rifMassivoRighe.length - valide.length} con errori (non inviate)</span>` : ''}</h4>
+    <div style="max-height:420px; overflow:auto;"><table style="font-size:0.78em; width:100%;"><thead><tr><th>#</th><th>Cliente</th><th>Tipo</th><th>EAN</th><th>Titolo</th><th>Editore</th><th style="text-align:right;">Copie</th><th style="text-align:right;">Disp.</th><th>Sc.Occ</th><th>Pag.Occ</th><th>Rif.</th><th></th></tr></thead><tbody>
+    ${rifMassivoRighe.map((r, i) => {
+      const ean = String(r[3] ?? '').replace(/\D/g, '');
+      const err = motivo[i + rifMassivoPrimaRiga];
+      const x = info(ean);
+      return `<tr${err ? ' style="color:var(--danger);" title="' + escapeHtml(err) + '"' : ''}>
+        <td>${i + 1}</td><td class="ou-mono">${escapeHtml(String(r[0] ?? '').replace(/^0+/, ''))}</td><td>${escapeHtml(String(r[1] ?? ''))}</td>
+        <td class="ou-mono">${escapeHtml(ean)}</td><td data-tit="${escapeHtml(ean)}">${x ? escapeHtml(x.title || '') : (x === null ? '<span class="hint-inline">non trovato</span>' : '<span class="hint-inline">…</span>')}${err ? `<br><b>${escapeHtml(err)}</b>` : ''}</td>
+        <td data-ed="${escapeHtml(ean)}">${x ? escapeHtml(x.publisher || '') : ''}</td>
+        <td style="text-align:right;"><b>${escapeHtml(String(r[4] ?? ''))}</b></td><td style="text-align:right;" data-disp="${escapeHtml(ean)}">${disp(ean)}</td>
+        <td>${escapeHtml(String(r[5] ?? ''))}</td><td>${escapeHtml(String(r[6] ?? ''))}</td><td>${escapeHtml(String(r[7] ?? ''))}</td>
+        <td><button type="button" class="ou-mini-btn danger" title="Elimina questa riga" onclick="rifMassivoEliminaRiga(${i})">🗑</button></td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  rifMassivoCaricaInfoTitoli();
+}
+let _rifMassivoInfoRun = 0;
+async function rifMassivoCaricaInfoTitoli(){
+  const run = ++_rifMassivoInfoRun;
+  const eans = [...new Set(rifMassivoRighe.map(r => String(r[3] ?? '').replace(/\D/g, '')).filter(e => e && !(e in rifMassivoTitleCache)))];
+  if (!eans.length) return;
+  await mapWithConcurrency(eans, 6, async (ean) => {
+    rifMassivoTitleCache[ean] = (await lookupTitleInfo(ean).catch(() => null)) || null;
+  });
+  if (run === _rifMassivoInfoRun && rifMassivoRighe.length) rifMassivoRenderRighe(rifMassivoRaggruppa(rifMassivoRighe, rifMassivoPrimaRiga).rowErrors);
 }
 
 function renderRifMassivoPreview(rowErrors){
