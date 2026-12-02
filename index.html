@@ -4661,15 +4661,28 @@ function showApp(user){
   isAdmin = user.user_metadata?.role === 'admin';
   isAgente = user.user_metadata?.role === 'agente';
   document.body.classList.toggle('bu-agente', isAgente);
-  const extra = user.app_metadata?.bookup_sezioni;
+  buApplicaSezioniAgente(user);
+  initApp();
+  goHome();
+  // Le sezioni abilitate (app_metadata.bookup_sezioni) si rileggono dal server: quelle nel
+  // browser possono essere vecchie (es. BookUp aperto dal PDE Hub con una sessione già salvata).
+  sb.auth.getUser().then(({ data }) => {
+    if (!data || !data.user) return;
+    const prima = [...agenteSezioniExtra].sort().join(',');
+    currentUser = { ...currentUser, app_metadata: data.user.app_metadata };
+    buApplicaSezioniAgente(data.user);
+    if ([...agenteSezioniExtra].sort().join(',') !== prima) showToast('Sezioni abilitate aggiornate.');
+  }).catch(() => {});
+}
+function buApplicaSezioniAgente(user){
+  const extra = user && user.app_metadata && user.app_metadata.bookup_sezioni;
   agenteSezioniExtra = new Set(Array.isArray(extra) ? extra : []);
   document.querySelectorAll('#launcher-grid .launcher-tile[data-target]').forEach(t => {
     if (AGENTE_BLOCKED_SECTIONS.includes(t.dataset.target)) t.classList.toggle('agente-hide', !agenteSezioniExtra.has(t.dataset.target));
   });
   // Agente con Rifornimenti: deve collegare la SUA utenza Messaggerie (ordini con la sua utenza)
   document.getElementById('access-section-meli').classList.toggle('agente-hide', !agenteSezioniExtra.has('rifornimento'));
-  initApp();
-  goHome();
+  if (typeof buAggiornaMenuSezioni === 'function') buAggiornaMenuSezioni();
 }
 
 document.getElementById('login-btn').addEventListener('click', async () => {
