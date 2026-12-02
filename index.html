@@ -1072,6 +1072,7 @@
   .bu-guida-body li{ margin:3px 0; }
   .bu-guida-body p{ margin:6px 0; }
   .bu-guida-tip{ background:var(--card); border:1px solid var(--border); border-radius:8px; padding:6px 10px; }
+  .bu-meli-avviso{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 0 14px; padding:10px 14px; border-radius:12px; border:2px solid var(--warn-border, #e0a13a); background:var(--warn-bg, #fff4e0); color:var(--warn-text-2, #7a4b00); font-size:14px; }
   .rif-cond{ display:flex; flex-wrap:wrap; gap:8px; }
   .rif-cond .ins-bulk input{ width:72px; }
   .ins-step-head{ display:flex; align-items:center; gap:8px; font-weight:700; font-size:16px; color:var(--text); padding-top:30px; }
@@ -2448,6 +2449,10 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
   </ol>
   <p class="bu-guida-tip">💡 Se non trova niente nel periodo scelto, BookUp ti avvisa quando ci sono ordini in altri periodi. <b>✕ Pulisci filtri</b> e <b>🔄 Reset</b> per ricominciare.</p></div>
       </details>
+      <div class="bu-meli-avviso" style="display:none;">
+        <span>⚠️ Per usare questa sezione collega la <b>tua utenza Messaggerie Libri</b>.</span>
+        <button type="button" class="btn-primary btn-sm" onclick="buApriAccessoMeli(event)">🔑 Collega ora</button>
+      </div>
 
       <div class="card compact" id="ordini-filtri-card">
         <h3>🔎 Consultazione ordini</h3>
@@ -2820,6 +2825,10 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
   </ol>
   <p class="bu-guida-tip">💡 Gli agenti vedono gli ordini che la loro utenza Messaggerie può vedere (collegata da <b>🔑 Accessi</b>).</p></div>
       </details>
+      <div class="bu-meli-avviso" style="display:none;">
+        <span>⚠️ Per usare questa sezione collega la <b>tua utenza Messaggerie Libri</b>.</span>
+        <button type="button" class="btn-primary btn-sm" onclick="buApriAccessoMeli(event)">🔑 Collega ora</button>
+      </div>
 
       <div class="card compact" id="inev-filtri-card">
         <h3>🧾 Analisi inevasi</h3>
@@ -3892,6 +3901,10 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
   </ol>
   <p class="bu-guida-tip">💡 In fondo, <b>Ordini inviati a Messaggerie</b> mostra gli ultimi ordini con il <b>N. ordine interno</b> (arriva da Messaggerie pochi secondi dopo l'invio). <b>↺ Reset pagina</b> svuota tutto.</p></div>
       </details>
+      <div class="bu-meli-avviso" data-solo-agenti="1" style="display:none;">
+        <span>⚠️ Per usare questa sezione collega la <b>tua utenza Messaggerie Libri</b>.</span>
+        <button type="button" class="btn-primary btn-sm" onclick="buApriAccessoMeli(event)">🔑 Collega ora</button>
+      </div>
 
       <!-- Pannello admin: sotto-utenze condivise per editori PDE / PDE Service -->
       <div class="card compact" id="rifornimento-accounts-card" style="display:none;">
@@ -4800,7 +4813,9 @@ function buApplicaSezioniAgente(user){
     if (AGENTE_BLOCKED_SECTIONS.includes(t.dataset.target)) t.classList.toggle('agente-hide', !agenteSezioniExtra.has(t.dataset.target));
   });
   // Agente con Rifornimenti: deve collegare la SUA utenza Messaggerie (ordini con la sua utenza)
-  document.getElementById('access-section-meli').classList.toggle('agente-hide', !agenteSezioniExtra.has('rifornimento'));
+  // anche Consultazione ordini e Analisi inevasi usano l'utenza Messaggerie personale
+  document.getElementById('access-section-meli').classList.toggle('agente-hide', !['rifornimento', 'ordini', 'inevasi'].some(x => agenteSezioniExtra.has(x)));
+  if (typeof buAggiornaAvvisiMeli === 'function') buAggiornaAvvisiMeli();
   // Upload diretto Meli (inserimento massivo): anche agli agenti abilitati ai rifornimenti, solo tipo Rifornimento
   const massivo = document.getElementById('rif-massivo-card');
   if (massivo) massivo.classList.toggle('agente-hide', !agenteSezioniExtra.has('rifornimento'));
@@ -11457,6 +11472,25 @@ function setMeliConnectedUI(connected, username){
   document.getElementById('meli-connected-username').textContent = username ? ` (${username})` : '';
   accessState.meli = connected;
   updateAccessDot();
+  buAggiornaAvvisiMeli();
+}
+// Avviso in cima alle sezioni che usano l'utenza Messaggerie personale (Consultazione ordini,
+// Analisi inevasi; Inserisci rifornimenti solo per gli agenti) quando non è collegata
+function buAggiornaAvvisiMeli(){
+  document.querySelectorAll('.bu-meli-avviso').forEach(el => {
+    el.style.display = accessState.meli === false && (!el.dataset.soloAgenti || isAgente) ? 'flex' : 'none';
+  });
+}
+// "🔑 Collega ora": apre il menu utente sulla parte Messaggerie di Accessi
+function buApriAccessoMeli(e){
+  if (e) e.stopPropagation();
+  const dd = document.getElementById('bu-dropdown');
+  if (dd) dd.style.display = 'block';
+  const panel = document.getElementById('access-dropdown-panel');
+  if (panel) panel.style.display = 'block';
+  const sez = document.getElementById('access-section-meli');
+  if (sez) { sez.classList.remove('agente-hide'); sez.scrollIntoView({ block: 'nearest' }); }
+  setTimeout(() => { const u = document.getElementById('meli-username'); if (u) u.focus(); }, 50);
 }
 
 /* =====================================================================
