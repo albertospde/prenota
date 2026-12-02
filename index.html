@@ -5801,6 +5801,11 @@ function matDownloadBloccato(){
   return true;
 }
 
+// "VARI" = PDF con editori misti: niente ranking (in tabella resta 0, mostrato "—"),
+// il file tiene il suo nome originale e lo vedono tutti gli agenti.
+const MAT_VARI = 'VARI';
+function matIsVari(ed){ return matNorm(ed) === 'vari'; }
+function matRankDi(r){ return matIsVari(r.editore) ? '—' : matFmtRanking(r.ranking); }
 function matFmtRanking(r){
   const n = Number(r);
   return Number.isInteger(n) ? String(n) : String(n).replace('.', ',');
@@ -5837,7 +5842,7 @@ async function initMateriali(force){
     // Agente: solo i PDF degli editori delle sue terne
     const mieiEd = matIsAdmin() ? null : await bookupEditoriTerne();
     if (mieiEd) {
-      matState.rows = matState.rows.filter(r => mieiEd.has(normCodEditore(r.codice_editore)));
+      matState.rows = matState.rows.filter(r => matIsVari(r.editore) || mieiEd.has(normCodEditore(r.codice_editore)));
     }
 
     // log download: admin vede i conteggi per file, l'agente solo i propri (per il ✓ "già scaricato")
@@ -5874,7 +5879,8 @@ async function initMateriali(force){
       const { data: ed } = await sb.from('ranking_editori').select('ranking,editore_nome,codice_editore,attivo').order('ranking');
       matState.editori = (ed || []).filter(e => e.attivo !== false && e.editore_nome);
       matState.editori.forEach(e => { e._n = matNorm(e.editore_nome); });
-      document.getElementById('mat-editori-dl').innerHTML = matState.editori
+      document.getElementById('mat-editori-dl').innerHTML = `<option value="${MAT_VARI}">editori misti · nome file originale</option>` + matState.editori
+        .filter(e => !matIsVari(e.editore_nome))
         .map(e => `<option value="${escapeHtml(e.editore_nome)}">${matFmtRanking(e.ranking)}</option>`).join('');
     }
 
@@ -5941,7 +5947,7 @@ function matFiltered(){
   const q = matNorm(document.getElementById('mat-q').value);
   return matState.rows.filter(r => ((!giro && !extra) || r.cartella === giro || r.cartella === extra) &&
     (!promo || matState.promo?.get(String(r.codice_editore ?? '').trim()) === promo) &&
-    (!q || matNorm(r.editore).includes(q) || matFmtRanking(r.ranking).startsWith(q.replace(' ', ','))));
+    (!q || matNorm(r.editore).includes(q) || matRankDi(r).startsWith(q.replace(' ', ','))));
 }
 
 function matVisualizza(){
@@ -6015,7 +6021,7 @@ function matRender(){
       <td class="mat-sel-td">${matStato(r) === 'scaricato'
         ? '<input type="checkbox" disabled title="Già scaricato: lo trovi sul tuo PC" />'
         : `<input type="checkbox" class="mat-sel" data-id="${r.id}" ${matSelezionato(r) ? 'checked' : ''} />`}</td>
-      <td class="mat-rank">${matFmtRanking(r.ranking)}</td>
+      <td class="mat-rank">${matRankDi(r)}</td>
       <td><b>${escapeHtml(r.editore)}</b></td>
       ${allCart ? `<td>${escapeHtml(r.cartella)}</td>` : ''}
       <td><a href="#" class="mat-dl" data-id="${r.id}">📄 ${escapeHtml(r.nome_file)}</a></td>
@@ -6162,6 +6168,7 @@ const matTipoDi = (it) => { const c = matCartellaDi(it); return (matCartelle().i
 function matNomeScelto(it){
   const manuale = String(it.nome || '').replace(/\.pdf$/i, '').replace(/[\/\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (manuale) return `${manuale}.pdf`;
+  if (matIsVari(it.editore)) return it.file.name.replace(/\.pdf$/i, '').replace(/[\/\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
   return it.editore && it.ranking !== '' && !isNaN(Number(it.ranking)) ? matNomeFile(it.ranking, it.editore) : '';
 }
 function matRenderQueue(){
@@ -6172,17 +6179,18 @@ function matRenderQueue(){
     const extra = matTipoDi(it) === 'extra';
     const cart = matCartellaDi(it);
     const nuova = !matCartelle().includes(cart);
-    const ok = it.editore && it.ranking !== '' && !isNaN(Number(it.ranking));
+    const vari = matIsVari(it.editore);
+    const ok = vari || (it.editore && it.ranking !== '' && !isNaN(Number(it.ranking)));
     const nome = matNomeScelto(it);
-    const auto = ok ? matNomeFile(it.ranking, it.editore).replace(/\.pdf$/i, '') : '';
-    const nomeCell = `<input type="text" class="mat-q-nome" data-i="${i}" value="${escapeHtml(String(it.nome ?? (extra ? (nome || it.file.name) : auto)).replace(/\.pdf$/i, ''))}" placeholder="${escapeHtml(auto || 'Nome del file')}" style="width:100%;" title="Nome del file salvato: puoi cambiarlo (.pdf viene aggiunto da solo). Vuoto = ${escapeHtml(auto || 'ranking-EDITORE')}" />`
+    const auto = vari ? it.file.name.replace(/\.pdf$/i, '') : ok ? matNomeFile(it.ranking, it.editore).replace(/\.pdf$/i, '') : '';
+    const nomeCell = `<input type="text" class="mat-q-nome" data-i="${i}" value="${escapeHtml(String(it.nome ?? (extra || vari ? (nome || it.file.name) : auto)).replace(/\.pdf$/i, ''))}" placeholder="${escapeHtml(auto || 'Nome del file')}" style="width:100%;" title="Nome del file salvato: puoi cambiarlo (.pdf viene aggiunto da solo). Vuoto = ${escapeHtml(auto || 'ranking-EDITORE')}" />`
       + (ok ? '' : '<div style="color:var(--danger);font-size:11px;">manca editore o ranking</div>');
     return `<tr>
       <td style="word-break:break-all;">${escapeHtml(it.file.name)}</td>
       <td><input type="text" list="mat-cartelle-dl" class="mat-q-cart" data-i="${i}" value="${escapeHtml(cart)}" style="width:100%;" title="Cartella in BookUp" />
         <div style="font-size:11px;color:var(--text-dim);">${nuova ? '🆕 nuova · ' : ''}${extra ? 'Cedola Extra' : 'Giro'}</div></td>
       <td><input type="text" list="mat-editori-dl" class="mat-q-ed" data-i="${i}" value="${escapeHtml(it.editore)}" placeholder="Scegli editore…" style="width:100%;" /></td>
-      <td><input type="text" inputmode="decimal" class="mat-q-rk" data-i="${i}" value="${it.ranking === '' ? '' : matFmtRanking(it.ranking)}" style="width:100%;" /></td>
+      <td>${vari ? '<span style="color:var(--text-dim);" title="Editori misti: niente ranking">—</span>' : `<input type="text" inputmode="decimal" class="mat-q-rk" data-i="${i}" value="${it.ranking === '' ? '' : matFmtRanking(it.ranking)}" style="width:100%;" />`}</td>
       <td>${nomeCell}</td>
       <td><button type="button" class="btn-secondary btn-sm mat-q-rm" data-i="${i}" title="Togli">✕</button></td>
     </tr>`;
@@ -6193,7 +6201,7 @@ async function matUpload(){
   const q = matState.queue;
   // cartella e tipo fissati prima di caricare (la lista delle cartelle cambia durante il caricamento)
   q.forEach(it => { it._cart = matCartellaDi(it); it._tipo = matTipoDi(it); });
-  const bad = q.filter(it => !it.editore || it.ranking === '' || isNaN(Number(it.ranking)) || !matNomeScelto(it));
+  const bad = q.filter(it => !it.editore || (!matIsVari(it.editore) && (it.ranking === '' || isNaN(Number(it.ranking)))) || !matNomeScelto(it));
   if (bad.length) { showToast(`${bad.length} file senza editore, ranking o nome`, true); return; }
   const nomi = q.map(it => it._cart + '/' + matNomeScelto(it));
   const doppi = [...new Set(nomi.filter((n, i) => nomi.indexOf(n) !== i))];
@@ -6212,7 +6220,8 @@ async function matUpload(){
       const { error: upErr } = await sb.storage.from(MAT_BUCKET)
         .upload(path, it.file, { upsert: true, contentType: 'application/pdf' });
       if (upErr) throw upErr;
-      const rec = { cartella, tipo, ranking: Number(it.ranking), editore: it.editore, codice_editore: it.codice,
+      const vari = matIsVari(it.editore);
+      const rec = { cartella, tipo, ranking: vari ? 0 : Number(it.ranking), editore: vari ? MAT_VARI : it.editore, codice_editore: vari ? null : it.codice,
                     nome_file: nome, storage_path: path, dimensione: it.file.size, caricato_il: new Date().toISOString() };
       const { error: dbErr } = await sb.from('materiali_pdf').upsert(rec, { onConflict: 'cartella,nome_file' });
       if (dbErr) throw dbErr;
@@ -6519,7 +6528,8 @@ function wireMateriali(){
     if (e.target.classList.contains('mat-q-ed')) {
       it.editore = e.target.value.trim();
       const m = matState.editori.find(x => x.editore_nome === it.editore);
-      if (m) { it.ranking = Number(m.ranking); it.codice = m.codice_editore; } else it.codice = null;
+      if (matIsVari(it.editore)) { it.editore = MAT_VARI; it.ranking = ''; it.codice = null; it.nome = null; }
+      else if (m) { it.ranking = Number(m.ranking); it.codice = m.codice_editore; } else it.codice = null;
     }
     if (e.target.classList.contains('mat-q-rk')) {
       const v = e.target.value.trim().replace(',', '.');
