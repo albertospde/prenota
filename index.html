@@ -4636,7 +4636,11 @@ function escapeHtml(str){
 async function checkSession(){
   const { data } = await sb.auth.getSession();
   if (data.session) {
-    showApp(data.session.user);
+    // all'apertura si rinnova l'accesso: così le sezioni abilitate di recente a un utente
+    // (app_metadata.bookup_sezioni) compaiono subito, senza dover uscire e rientrare
+    let user = data.session.user;
+    try { const r = await sb.auth.refreshSession(); if (r.data && r.data.session && r.data.session.user) user = r.data.session.user; } catch (_e) { /* si usa la sessione salvata */ }
+    showApp(user);
   } else {
     showLogin();
   }
