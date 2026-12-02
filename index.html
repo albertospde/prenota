@@ -4682,6 +4682,9 @@ function buApplicaSezioniAgente(user){
   });
   // Agente con Rifornimenti: deve collegare la SUA utenza Messaggerie (ordini con la sua utenza)
   document.getElementById('access-section-meli').classList.toggle('agente-hide', !agenteSezioniExtra.has('rifornimento'));
+  // Upload diretto Meli (inserimento massivo): anche agli agenti abilitati ai rifornimenti, solo tipo Rifornimento
+  const massivo = document.getElementById('rif-massivo-card');
+  if (massivo) massivo.classList.toggle('agente-hide', !agenteSezioniExtra.has('rifornimento'));
   if (typeof buAggiornaMenuSezioni === 'function') buAggiornaMenuSezioni();
 }
 
@@ -10160,6 +10163,10 @@ function rifMassivoRaggruppa(rows, primaRiga = 2){
 
     if (!customerCode) { rowErrors.push(`Riga ${rowNum}: codice cliente mancante.`); return; }
     const tipoInfo = RIF_MASSIVO_TIPO_MAP[tipoRaw.toLowerCase()];
+    if (isAgente && tipoInfo && tipoInfo.code !== 'restock') {
+      rowErrors.push(`Riga ${rowNum}: tipo ordine "${tipoRaw}" non consentito: gli agenti inseriscono solo Rifornimenti.`);
+      return;
+    }
     if (!tipoInfo) {
       rowErrors.push(`Riga ${rowNum}: tipo ordine "${tipoRaw || '(vuoto)'}" non supportato da questa sezione.`);
       return;
@@ -10245,6 +10252,8 @@ async function rifMassivoDaFileLibero(file){
   if (!parsedRows.length) throw new Error(zero ? 'Il file ha solo righe con quantità a zero.' : 'Nessuna riga valida: controlla la colonna EAN.');
   if (!(await bulkCompletaClienti(parsedRows))) return null;
   // Tipo ordine assente nel file (o in alcune righe): si chiede sempre, dalla tendina dei tipi gestiti.
+  // Agenti: sempre Rifornimento (righe con un altro tipo segnalate da rifMassivoRaggruppa).
+  if (isAgente) parsedRows.forEach(r => { if (!String(r.tipoOrdine || '').trim()) r.tipoOrdine = 'Rifornimento'; });
   const senzaTipo = parsedRows.filter(r => !String(r.tipoOrdine || '').trim());
   if (senzaTipo.length) {
     const wrap = document.createElement('div');
