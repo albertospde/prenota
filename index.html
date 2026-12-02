@@ -2050,6 +2050,33 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
                 <span>✅ Account collegato<span id="meli-connected-username"></span></span>
                 <span class="chip-x" id="meli-disconnect-btn">Scollega</span>
               </span>
+              <!-- Seconda utenza Messaggerie (agenti che seguono editori con un'altra utenza, es. Giunti) -->
+              <div class="bu-solo-agente" id="meli2-box" style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border);">
+                <div style="font-weight:700; font-size:13px; margin-bottom:4px;">➕ Seconda utenza Messaggerie</div>
+                <div id="meli2-disconnected-view">
+                  <p class="hint-inline" style="margin:0 0 8px 0;">Solo se segui editori con un'altra utenza (es. Giunti). BookUp manda ogni titolo sull'utenza giusta da solo e in Consultazione ordini e Analisi inevasi scegli quale guardare.</p>
+                  <div class="field field-sm">
+                    <label>Nome da mostrare (es. Giunti)</label>
+                    <input type="text" id="meli2-etichetta" autocomplete="off" maxlength="40" placeholder="Giunti" />
+                  </div>
+                  <div class="field field-sm">
+                    <label>Nome utente Messaggerie Libri</label>
+                    <input type="text" id="meli2-username" autocomplete="off" />
+                  </div>
+                  <div class="field field-sm">
+                    <label>Password</label>
+                    <input type="password" id="meli2-password" autocomplete="off" />
+                  </div>
+                  <button type="button" class="btn-secondary btn-sm" id="meli2-connect-btn" onclick="meli2Connect(event)">🔓 Collega seconda utenza</button>
+                  <p class="hint-inline" id="meli2-connect-error" style="color:var(--danger); font-weight:600;"></p>
+                </div>
+                <div id="meli2-connected-view" style="display:none;">
+                  <span class="chip">
+                    <span>✅ <b id="meli2-connected-label"></b><span id="meli2-connected-username"></span></span>
+                    <span class="chip-x" onclick="meli2Disconnect(event)">Scollega</span>
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -2460,6 +2487,13 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
           Filtra il portafoglio ordini su Messaggerie Libri e premi Cerca per vedere i risultati.
         </p>
         <div class="row" style="margin-bottom:10px;">
+          <div class="field field-sm bu-meli2-wrap" style="max-width:220px; display:none;">
+            <label>Utenza Messaggerie</label>
+            <select class="bu-meli2-sel" data-sez="ordini" onchange="meli2SceltaUtenza(this)">
+              <option value="1">Principale</option>
+              <option value="2" class="bu-meli2-opt">Seconda utenza</option>
+            </select>
+          </div>
           <div class="field field-sm" style="max-width:320px;">
             <label>Periodo</label>
             <select id="ordini-periodo-select">
@@ -2837,6 +2871,13 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
           Gli ordini vengono letti a blocchi: i risultati compaiono man mano e puoi già filtrarli per motivazione.
         </p>
         <div class="row" style="margin-bottom:10px;">
+          <div class="field field-sm bu-meli2-wrap" style="max-width:220px; display:none;">
+            <label>Utenza Messaggerie</label>
+            <select class="bu-meli2-sel" data-sez="inevasi" onchange="meli2SceltaUtenza(this)">
+              <option value="1">Principale</option>
+              <option value="2" class="bu-meli2-opt">Seconda utenza</option>
+            </select>
+          </div>
           <div class="field field-sm" style="max-width:320px;">
             <label>Periodo</label>
             <select id="inev-periodo-select">
@@ -7742,12 +7783,14 @@ async function agenteTitoliViaOu(path){
 // Niente scelta dell'utenza per editore: tutte le righe vanno sull'utenza "agente".
 async function agenteRifornimentoCall(path, options = {}){
   const p = String(path);
-  if (p.startsWith('rifornimento-editore-routing')) {
+  // Senza seconda utenza tutto va sull'utenza dell'agente; con la seconda (es. Giunti)
+  // ogni editore va su quella che lo gestisce (rifornimento-agente/editore-routing|probe)
+  if (!meli2State.connected && p.startsWith('rifornimento-editore-routing')) {
     const editori = (new URLSearchParams(p.split('?')[1] || '').get('editori') || '').split(',').filter(Boolean);
     return { routing: Object.fromEntries(editori.map(e => [e.trim().toUpperCase().replace(/\s+/g, ' '), { account: 'agente' }])) };
   }
-  if (p.startsWith('rifornimento-editore-probe')) return { account: 'agente', status: 'resolved' };
-  const m = p.match(/^rifornimento-(cliente|sales-conditions|order)(\?.*)?$/);
+  if (!meli2State.connected && p.startsWith('rifornimento-editore-probe')) return { account: 'agente', status: 'resolved' };
+  const m = p.match(/^rifornimento-(cliente|sales-conditions|order|editore-routing|editore-probe)(\?.*)?$/);
   if (!m) throw new Error('Operazione non disponibile per gli agenti.');
   const { data: { session } } = await sb.auth.getSession();
   const res = await fetch(`${SUPABASE_URL}/functions/v1/rifornimento-agente/${m[1]}${m[2] || ''}`, {
@@ -7760,6 +7803,18 @@ async function agenteRifornimentoCall(path, options = {}){
 }
 
 async function rpnApiCallOnce(path, options = {}) {
+  // Seconda utenza Messaggerie scelta in Consultazione ordini / Analisi inevasi: le stesse
+  // chiamate vanno a rpn-inevasi con utenza 2 (consulta = totali | righe | filtri | dettaglio)
+  if (meli2State.connected) {
+    const mC = String(path).match(/^verifica-ordini-(totali|righe|filtri|dettaglio)$/);
+    const corpo = () => { try { return JSON.parse(options.body || '{}'); } catch (_e) { return {}; } };
+    if (mC && meli2State.utenza.ordini === 2) {
+      options = { ...options, body: JSON.stringify({ ...corpo(), consulta: mC[1], utenza: 2 }) };
+      path = 'verifica-ordini-inevasi';
+    } else if (path === 'verifica-ordini-inevasi' && meli2State.utenza.inevasi === 2 && !corpo().consulta) {
+      options = { ...options, body: JSON.stringify({ ...corpo(), utenza: 2 }) };
+    }
+  }
   if (isAgente && /^titoli-(search|detail)\?/.test(String(path))) return agenteTitoliViaOu(String(path));
   if (isAgente && /^rifornimento-/.test(String(path))) return agenteRifornimentoCall(path, options);
   const { data: { session } } = await sb.auth.getSession();
@@ -11546,6 +11601,74 @@ async function checkMeliConnection(){
   } catch (e) {
     setMeliConnectedUI(false);
   }
+  meli2CheckStatus();
+}
+
+/* SECONDA UTENZA MESSAGGERIE (agenti, es. Giunti): salvata da rifornimento-agente.
+   Rifornimenti: ogni titolo va sull'utenza che gestisce il suo editore.
+   Consultazione ordini / Analisi inevasi: tendina "Utenza Messaggerie". */
+const meli2State = { connected: false, etichetta: '', utenza: { ordini: 1, inevasi: 1 } };
+async function meli2Call(route, options = {}){
+  const { data: { session } } = await sb.auth.getSession();
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/rifornimento-agente/${route}`, {
+    ...options,
+    headers: { 'Authorization': `Bearer ${session ? session.access_token : SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Errore ${res.status}`);
+  return data;
+}
+function meli2SetUI(connected, etichetta, username){
+  const prima = meli2State.connected;
+  meli2State.connected = !!connected;
+  meli2State.etichetta = connected ? (etichetta || 'Seconda utenza') : '';
+  if (!connected) meli2State.utenza = { ordini: 1, inevasi: 1 };
+  const g = (id) => document.getElementById(id);
+  if (g('meli2-disconnected-view')) g('meli2-disconnected-view').style.display = connected ? 'none' : 'block';
+  if (g('meli2-connected-view')) g('meli2-connected-view').style.display = connected ? 'block' : 'none';
+  if (g('meli2-connected-label')) g('meli2-connected-label').textContent = meli2State.etichetta;
+  if (g('meli2-connected-username')) g('meli2-connected-username').textContent = connected && username ? ` (${username})` : '';
+  document.querySelectorAll('.bu-meli2-wrap').forEach(el => { el.style.display = connected ? '' : 'none'; });
+  document.querySelectorAll('.bu-meli2-opt').forEach(o => { o.textContent = meli2State.etichetta || 'Seconda utenza'; });
+  document.querySelectorAll('.bu-meli2-sel').forEach(sel => { sel.value = String(meli2State.utenza[sel.dataset.sez] || 1); });
+  // utenza aggiunta o tolta: lo smistamento per editore già in memoria non vale più
+  if (prima !== meli2State.connected && typeof rifMassivoRoutingCache === 'object') Object.keys(rifMassivoRoutingCache).forEach(k => delete rifMassivoRoutingCache[k]);
+}
+async function meli2CheckStatus(){
+  if (!isAgente) return;
+  try { const d = await meli2Call('seconda-status'); meli2SetUI(d.connected, d.etichetta, d.username); }
+  catch (_e) { meli2SetUI(false); }
+}
+async function meli2Connect(e){
+  if (e) e.stopPropagation();
+  const etichetta = document.getElementById('meli2-etichetta').value.trim();
+  const username = document.getElementById('meli2-username').value.trim();
+  const password = document.getElementById('meli2-password').value;
+  const errEl = document.getElementById('meli2-connect-error');
+  errEl.textContent = '';
+  if (!username || !password) { errEl.textContent = 'Inserisci nome utente e password della seconda utenza.'; return; }
+  const btn = document.getElementById('meli2-connect-btn');
+  btn.disabled = true; btn.textContent = 'Collegamento in corso…';
+  try {
+    const d = await meli2Call('seconda-connect', { method: 'POST', body: JSON.stringify({ etichetta, username, password }) });
+    document.getElementById('meli2-password').value = '';
+    meli2SetUI(true, d.etichetta, d.username);
+    showToast(`Seconda utenza "${d.etichetta}" collegata.`);
+  } catch (err) {
+    errEl.textContent = 'Collegamento fallito: ' + err.message;
+  } finally {
+    btn.disabled = false; btn.textContent = '🔓 Collega seconda utenza';
+  }
+}
+async function meli2Disconnect(e){
+  if (e) e.stopPropagation();
+  if (!confirm(`Scollegare la seconda utenza "${meli2State.etichetta}"? Gli ordini torneranno a partire tutti con l'utenza principale.`)) return;
+  try { await meli2Call('seconda-disconnect', { method: 'POST' }); meli2SetUI(false); showToast('Seconda utenza scollegata.'); }
+  catch (err) { showToast('Errore: ' + err.message, true); }
+}
+function meli2SceltaUtenza(sel){
+  meli2State.utenza[sel.dataset.sez] = Number(sel.value) === 2 ? 2 : 1;
+  showToast(`Ora guardi l'utenza ${Number(sel.value) === 2 ? meli2State.etichetta : 'principale'}: premi di nuovo Cerca / Recupera.`);
 }
 
 async function connectMeli(){
