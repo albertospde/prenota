@@ -1059,6 +1059,19 @@
   .rif-add-cart{ background:var(--blue,#00b4e8); color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:14px; font-weight:700; padding:5px 8px; white-space:nowrap; line-height:1; }
   .rif-add-cart:hover{ filter:brightness(1.1); }
   body:not(.bu-agente) .bu-solo-agente{ display:none; }
+  /* Guide "Come si usa questa sezione" */
+  .bu-guida{ border:2px solid color-mix(in srgb, var(--cyan) 45%, var(--border)); background:color-mix(in srgb, var(--cyan) 7%, var(--card)); border-radius:12px; margin:0 0 14px; }
+  .bu-guida > summary{ cursor:pointer; padding:10px 14px; font-weight:700; font-size:15px; color:var(--cyan); list-style:none; }
+  .bu-guida > summary::-webkit-details-marker{ display:none; }
+  .bu-guida > summary::before{ content:"▸ "; }
+  .bu-guida[open] > summary::before{ content:"▾ "; }
+  .bu-guida-sub{ font-weight:400; color:var(--text-dim); font-size:13px; margin-left:6px; }
+  .bu-guida-body{ padding:0 18px 12px; font-size:14px; line-height:1.55; color:var(--text); }
+  .bu-guida-body h5{ margin:12px 0 4px; font-size:14px; color:var(--text); }
+  .bu-guida-body ol{ margin:4px 0 6px; padding-left:22px; }
+  .bu-guida-body li{ margin:3px 0; }
+  .bu-guida-body p{ margin:6px 0; }
+  .bu-guida-tip{ background:var(--card); border:1px solid var(--border); border-radius:8px; padding:6px 10px; }
   .rif-cond{ display:flex; flex-wrap:wrap; gap:8px; }
   .rif-cond .ins-bulk input{ width:72px; }
   .ins-step-head{ display:flex; align-items:center; gap:8px; font-weight:700; font-size:16px; color:var(--text); padding-top:30px; }
@@ -2193,6 +2206,31 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
     <!-- ============ SEZIONE: GIRI VENDITA ED EXTRA GIRI ============ -->
     <div id="section-giri-vendita" style="display:none;">
 
+      <details class="bu-guida">
+        <summary>📖 Come si usa questa sezione <span class="bu-guida-sub">Giri Vendita ed Extra Giri</span></summary>
+        <div class="bu-guida-body">
+  <p><b>A cosa serve:</b> vedere i titoli di un Giro Vendita o di una Cedola Extra con obiettivi e prenotato, scaricare l'Excel per raccogliere le copie dai clienti e scaricare i materiali PDF.</p>
+  <h5>Vedere i titoli</h5>
+  <ol>
+    <li>Scegli il <b>Giro Vendita</b> <i>oppure</i> la <b>Cedola Extra</b> (uno dei due).</li>
+    <li>Se vuoi restringere, scegli un <b>Editore</b> o scrivi un <b>EAN</b>.</li>
+    <li>Premi <b>👁 Visualizza</b>: sotto trovi il <b>Riepilogo</b> e l'elenco dei <b>Titoli</b>.</li>
+  </ol>
+  <h5>Raccogliere le copie dai clienti</h5>
+  <ol>
+    <li>Premi <b>📝 Excel raccolta copie</b>: scarichi il file con i titoli del giro.</li>
+    <li>Compilalo con le copie di ogni cliente.</li>
+    <li>Caricalo in <b>Inserisci e verifica novità → Carica tante prenotazioni insieme</b>.</li>
+  </ol>
+  <h5>Materiali PDF</h5>
+  <ol>
+    <li>Apri la scheda <b>Materiali PDF</b> in alto.</li>
+    <li>Scegli giro o cedola e premi <b>👁 Visualizza</b>.</li>
+    <li>Spunta i materiali e premi <b>🗜️ Scarica selezionati</b>.</li>
+  </ol>
+  <p class="bu-guida-tip">💡 <b>↺ Reset</b> svuota tutto per ricominciare. <b>📥 Esporta Excel</b> scarica l'elenco dei titoli visualizzati.</p></div>
+      </details>
+
       <div class="main-tabs" id="gv-tabs">
         <button type="button" class="main-tab active" data-gv-tab="dettaglio"><span class="mt-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg></span><span class="mt-lbl">Dettaglio titoli e scarico Excel</span></button>
         <button type="button" class="main-tab" data-gv-tab="materiali"><span class="mt-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span><span class="mt-lbl">Materiali PDF</span></button>
@@ -2396,6 +2434,20 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
 
     <!-- ============ SEZIONE: VERIFICA ORDINI ============ -->
     <div id="section-ordini" style="display:none;">
+
+      <details class="bu-guida">
+        <summary>📖 Come si usa questa sezione <span class="bu-guida-sub">Consultazione ordini</span></summary>
+        <div class="bu-guida-body">
+  <p><b>A cosa serve:</b> cercare gli ordini su Messaggerie (novità e rifornimenti) e vedere cosa è prenotato, evaso o ancora da evadere.</p>
+  <ol>
+    <li>Scegli il <b>Periodo</b>. Attenzione: di partenza è «Ultime 2 settimane»; per ordini più vecchi scegli <b>Tutto</b>.</li>
+    <li>Usa i filtri del riquadro azzurro: <b>EAN / ISBN / Codice libro</b>, <b>Codice cliente Meli</b>, <b>N° Ordine</b>. Nella tendina scrivi l'EAN completo e spunta la casella. Sotto ci sono gli altri filtri (Novità o Rifornimento?, Chi ha inserito l'ordine?, editore…).</li>
+    <li>Premi <b>▶ Cerca</b>: vedi il <b>Riepilogo</b> (ordini, copie, prenotato, evaso, inevaso) e l'elenco <b>Ordini</b>.</li>
+    <li>Clicca un ordine per vedere le sue <b>righe</b>; clicca un titolo per la scheda.</li>
+    <li><b>📥 Esporta pagina</b> scarica la pagina visibile, <b>📥 Esporta tutte le pagine</b> tutti gli ordini trovati.</li>
+  </ol>
+  <p class="bu-guida-tip">💡 Se non trova niente nel periodo scelto, BookUp ti avvisa quando ci sono ordini in altri periodi. <b>✕ Pulisci filtri</b> e <b>🔄 Reset</b> per ricominciare.</p></div>
+      </details>
 
       <div class="card compact" id="ordini-filtri-card">
         <h3>🔎 Consultazione ordini</h3>
@@ -2753,6 +2805,21 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
     </div>
 
     <div id="section-inevasi" style="display:none;">
+
+      <details class="bu-guida">
+        <summary>📖 Come si usa questa sezione <span class="bu-guida-sub">Analisi inevasi</span></summary>
+        <div class="bu-guida-body">
+  <p><b>A cosa serve:</b> vedere le righe d'ordine <b>non ancora evase</b> su Messaggerie e il motivo (scadute, blocco editore, non disponibile…).</p>
+  <ol>
+    <li>Scegli il <b>Periodo</b>: Oggi, Ieri, settimana, mese… oppure «Intervallo personalizzato».</li>
+    <li>Se vuoi restringere, usa i filtri (editore, cliente…) o scrivi uno o più <b>EAN</b>.</li>
+    <li>Premi <b>▶ Recupera inevasi</b>. Con periodi lunghi ci vuole qualche minuto: puoi fermarti con <b>⏹ Interrompi</b>. Alla fine la scritta <b>✅ Completato</b> conferma che sono state lette tutte le righe.</li>
+    <li>Clicca le <b>Motivazioni</b> per vedere solo quelle che ti interessano (anche più di una) e scegli la <b>Vista</b>: per cliente, per titolo o elenco righe.</li>
+    <li>Clicca una riga per vedere il dettaglio dell'ordine o la scheda del titolo.</li>
+    <li><b>📥 Esporta Excel (filtrato)</b> scarica quello che stai vedendo.</li>
+  </ol>
+  <p class="bu-guida-tip">💡 Gli agenti vedono gli ordini che la loro utenza Messaggerie può vedere (collegata da <b>🔑 Accessi</b>).</p></div>
+      </details>
 
       <div class="card compact" id="inev-filtri-card">
         <h3>🧾 Analisi inevasi</h3>
@@ -3282,6 +3349,33 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
     <!-- ============ SEZIONE: RACCOLTA PRENOTAZIONI ============ -->
     <div id="section-raccolta" style="display:none;">
 
+      <details class="bu-guida">
+        <summary>📖 Come si usa questa sezione <span class="bu-guida-sub">Inserisci e verifica novità</span></summary>
+        <div class="bu-guida-body">
+  <p><b>A cosa serve:</b> inserire le prenotazioni delle novità per le librerie (una alla volta oppure tante insieme da un file) e controllare quelle già inserite.</p>
+  <h5>A. Una prenotazione alla volta — scheda «Inserisci prenotazioni», riquadro «Cerca e inserisci prenotazione»</h5>
+  <ol>
+    <li>Scegli il <b>Giro Vendita</b> (si selezionano da sole tutte le sue cedole) <i>oppure</i> una <b>Cedola Extra</b>.</li>
+    <li>Scrivi il <b>codice</b> o il <b>nome della libreria</b> e sceglila dall'elenco.</li>
+    <li>Trovi i titoli: scrivi copie, ed eventualmente sconto e pagamento occasionale, sulle righe che ti servono.</li>
+    <li>Premi <b>✅ Invia prenotazione</b>.</li>
+  </ol>
+  <h5>B. Tante prenotazioni insieme — riquadro «Carica tante prenotazioni insieme»</h5>
+  <ol>
+    <li>Usa il file del cliente (Excel o PDF) oppure il <b>⬇️ Scarica template</b>. Servono almeno <b>EAN</b> e <b>copie</b>.</li>
+    <li>Scegli il file e premi <b>Analizza file</b>.</li>
+    <li>Rispondi alle domande che compaiono: <b>codice cliente</b> se manca (puoi cercare la libreria o scartare le righe senza codice), <b>sconto/pagamento occasionale</b> se mancano.</li>
+    <li>Controlla la tabella e la <b>quadratura</b> (righe e copie devono tornare con il file).</li>
+    <li>Premi <b>Conferma e invia a RPN</b>. Alla fine scarica il riepilogo se ti serve.</li>
+  </ol>
+  <h5>C. Controllare cosa è stato prenotato — scheda «Verifica prenotazioni inserite»</h5>
+  <ol>
+    <li>Scegli giro o cedola e, se vuoi, la libreria o il titolo.</li>
+    <li>Vedi le prenotazioni già inserite, libreria per libreria e titolo per titolo.</li>
+  </ol>
+  <p class="bu-guida-tip">💡 Se un titolo è <b>già trasmesso al lancio</b> o già in commercio, BookUp non lo prenota in novità e te lo propone come <b>rifornimento</b>.</p></div>
+      </details>
+
     <!-- Il collegamento account RPN è ora nella tendina "🔑 Accessi" in header (vedi #access-dropdown-panel). -->
 
     <!-- TAB PRINCIPALI -->
@@ -3776,6 +3870,28 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
 
     <!-- ============ SEZIONE: CONSULTAZIONE E INSERIMENTO ORDINI DI RIFORNIMENTO ============ -->
     <div id="section-rifornimento" style="display:none;">
+
+      <details class="bu-guida">
+        <summary>📖 Come si usa questa sezione <span class="bu-guida-sub">Inserisci rifornimenti</span></summary>
+        <div class="bu-guida-body">
+  <p><b>A cosa serve:</b> inviare a Messaggerie ordini di rifornimento (titoli già usciti), uno alla volta o tanti insieme da un file.</p>
+  <p class="bu-guida-tip">⚠️ <b>Agenti:</b> prima di tutto collega la <b>tua utenza Messaggerie</b> da <b>🔑 Accessi</b> (in alto). Gli agenti inseriscono solo ordini di tipo <b>Rifornimento</b> e solo per i clienti delle loro terne.</p>
+  <h5>A. Un ordine — riquadro «Inserimento ordine manuale» (4 passaggi colorati)</h5>
+  <ol style="list-style:none; padding-left:6px;">
+    <li><b>1 · Cliente</b>: scrivi il codice o il nome della libreria e <b>sceglila dall'elenco</b>. Scegli se consegnare alla sede del cliente o a un'altra destinazione.</li>
+    <li><b>2 · Ordine e titoli</b>: scrivi titolo, autore o EAN; compare l'elenco: metti le copie e premi <b>🛒+</b>. Ripeti per ogni titolo. In alternativa <b>📋 Incolla lista</b> o <b>📁 Carica file</b> (Excel o PDF).</li>
+    <li><b>3 · Carrello</b>: controlla le copie. Sotto Sc.Occ e Pag.Occ vedi le condizioni di <b>anagrafica</b> del cliente: scrivi un valore solo se vuoi cambiarle per questo ordine. Aspetta che accanto a ogni EAN compaia il <b>✅</b>.</li>
+    <li><b>4 · Invio</b>: se serve scrivi il <b>Riferimento cliente / ODA</b>, poi <b>📤 Invia ordine</b> e conferma. Si scarica il <b>recap Excel</b> e dopo 10 secondi la pagina si azzera.</li>
+  </ol>
+  <h5>B. Tanti ordini da un file — riquadro «Upload diretto Meli»</h5>
+  <ol>
+    <li>Scegli il file: template Meli, un Excel qualsiasi o un PDF (servono almeno EAN e copie).</li>
+    <li>Premi <b>🔍 Analizza file</b> e rispondi alle domande (codice cliente, tipo ordine, sconto e pagamento occasionale se mancano).</li>
+    <li>Controlla l'elenco delle righe con titolo, editore e <b>disponibilità</b>; elimina con <b>🗑</b> quelle che non vuoi.</li>
+    <li>Premi <b>📤 Conferma e invia tutti gli ordini</b>: sotto vedi l'esito di ogni ordine e si scarica il report.</li>
+  </ol>
+  <p class="bu-guida-tip">💡 In fondo, <b>Ordini inviati a Messaggerie</b> mostra gli ultimi ordini con il <b>N. ordine interno</b> (arriva da Messaggerie pochi secondi dopo l'invio). <b>↺ Reset pagina</b> svuota tutto.</p></div>
+      </details>
 
       <!-- Pannello admin: sotto-utenze condivise per editori PDE / PDE Service -->
       <div class="card compact" id="rifornimento-accounts-card" style="display:none;">
