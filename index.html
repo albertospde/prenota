@@ -11401,10 +11401,13 @@ async function submitRifOrdine(){
   const btn = document.getElementById('rif-invia-btn');
   btn.disabled = true;
   btn.textContent = 'Invio in corso…';
+  // Finestra bloccante fino al numero d'ordine: niente da toccare finché non è tutto finito
+  const blocco = buInvioBloccante(`📤 Invio ordine: ${numCopie} copie, ${numTitoli} titoli`);
   try {
     const esiti = [];
     for (const [account, righe] of Object.entries(gruppi)) {
       const ref = rifOrderRef(orderReference);
+      blocco.msg(`Invio a Messaggerie${Object.keys(gruppi).length > 1 ? ` (ordine ${esiti.length + 1} di ${Object.keys(gruppi).length})` : ''}…`);
       const result = await rpnApiCall('rifornimento-order', {
         method: 'POST',
         body: JSON.stringify({
@@ -11423,51 +11426,44 @@ async function submitRifOrdine(){
     }
     rifInviatiCarica();
 
-        const resultEl = document.getElementById('rif-order-result');
-    const esitoRowId = (idx) => `rif-esito-riga-${Date.now()}-${idx}`;
-    esiti.forEach((e, idx) => { e.rowId = esitoRowId(idx); });
-    const righeEsiti = esiti.map(e => `<div id="${e.rowId}">${esitoRigaHtml(e)}</div>`).join('');
-    // Dettaglio dell'ordine (righe) + recap Excel scaricato subito
+    // Numero d'ordine interno di Messaggerie (arriva qualche secondo dopo il BatchID)
+    blocco.msg('Ordine inviato. Aspetto il numero d\'ordine da Messaggerie…');
+    const lista = esiti.map(e => ({ account: e.account, batchId: e.batchId, numeroInterno: null, e }));
+    await rifRecuperaNumeriInterni(lista, 10, 4000);
+    lista.forEach(x => { x.e.numeroInterno = x.numeroInterno; });
+    const numeri = esiti.map(e => e.numeroInterno).filter(Boolean);
+
     const cliente = state.rifCliente;
     const righeOrdine = state.rifCart.map(r => ({ ...r }));
     const accountDi = (r) => r.routingAccount;
-    const dettaglio = righeOrdine.map(r => `<tr><td>${escapeHtml(r.ean)}</td><td>${escapeHtml(r.title || '')}</td><td>${escapeHtml(r.publisher || '')}</td><td style="text-align:right;">${r.quantity}</td><td style="text-align:right;">${r.discount !== '' && r.discount != null ? escapeHtml(String(r.discount)) + '%' : 'anag.'}</td><td style="text-align:right;">${r.paymentTerm ? escapeHtml(String(r.paymentTerm)) : 'anag.'}</td></tr>`).join('');
+    const destTxt = destination ? [destination.companyName, destination.address, destination.postalCode, destination.city, destination.province].filter(Boolean).join(', ') : 'Sede del cliente';
+    // Recap Excel con il numero d'ordine (non il BatchID)
     try {
       const recap = righeOrdine.map(r => {
         const e = esiti.find(x => x.account === accountDi(r)) || {};
-        return { 'Data invio': new Date().toLocaleString('it-IT'), 'Cliente': cliente.customerCode, 'Ragione sociale': cliente.businessName || cliente.name || '', 'Tipo ordine': typeLabel,
+        return { 'N. ordine': e.numeroInterno || 'non ancora assegnato', 'Data invio': new Date().toLocaleString('it-IT'), 'Cliente': cliente.customerCode, 'Ragione sociale': cliente.businessName || cliente.name || '', 'Tipo ordine': typeLabel,
           'Rif. cliente / ODA': orderReference, 'EAN': r.ean, 'Titolo': r.title || '', 'Autore': r.author || '', 'Editore': r.publisher || '', 'Copie': r.quantity,
-          'Prezzo': r.price ?? '', 'Sc.Occ': r.discount ?? '', 'Pag.Occ': r.paymentTerm || '', 'Utenza': e.account || '', 'BatchID': e.batchId || '',
-          'Destinazione': destination ? [destination.companyName, destination.address, destination.postalCode, destination.city, destination.province].filter(Boolean).join(', ') : 'Sede del cliente', 'Note': notes };
+          'Prezzo': r.price ?? '', 'Sc.Occ': r.discount ?? '', 'Pag.Occ': r.paymentTerm || '', 'Destinazione': destTxt, 'Note': notes };
       });
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(recap), 'Ordine');
-      XLSX.writeFile(wb, `Ordine_${cliente.customerCode}_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.xlsx`);
+      XLSX.writeFile(wb, `Ordine_${numeri.length ? numeri.join('_') : 'in_attesa'}_cliente_${cliente.customerCode}.xlsx`);
     } catch (eRecap) { console.warn('[BookUp] recap ordine non scaricato:', eRecap.message); }
-    resultEl.innerHTML = `
-      <button type="button" class="btn-secondary btn-sm" style="float:right;" onclick="rifAzzeraPagina(true)">↺ Azzera ora</button>
-      <h4 style="margin-top:0;">✅ ${esiti.length > 1 ? 'Ordini inviati' : 'Ordine inviato'} — <span id="rif-azzera-conto">la pagina si azzera tra 10 secondi</span></h4>
-      ${righeEsiti}
+
+    const dettaglio = righeOrdine.map(r => `<tr><td>${escapeHtml(r.ean)}</td><td>${escapeHtml(r.title || '')}</td><td style="text-align:right;">${r.quantity}</td></tr>`).join('');
+    const mancanti = esiti.filter(e => !e.numeroInterno).length;
+    await blocco.fine(`
+      ${esiti.map(e => `<div style="font-size:16px; margin-bottom:4px;">N. ordine <b style="font-size:20px;">${e.numeroInterno ? escapeHtml(String(e.numeroInterno)) : '⏳ non ancora assegnato'}</b> · ${e.copie} copie, ${e.titoli} titoli</div>`).join('')}
       <div><b>Cliente</b>: ${escapeHtml(cliente.customerCode)} ${escapeHtml(cliente.businessName || cliente.name || '')} · <b>Tipo</b>: ${escapeHtml(typeLabel)}${orderReference ? ` · <b>Rif./ODA</b>: ${escapeHtml(orderReference)}` : ''}</div>
-      <div><b>Copie totali</b>: ${numCopie} su ${numTitoli} titoli</div>
-      <div><b>Destinazione</b>: ${destination ? escapeHtml(destination.companyName) + ' — ' + escapeHtml([destination.address, destination.postalCode, destination.city, destination.province].filter(Boolean).join(', ')) : 'Sede del cliente'}</div>
-      <div style="overflow-x:auto; margin-top:8px;"><table style="font-size:0.8em;"><thead><tr><th>EAN</th><th>Titolo</th><th>Editore</th><th>Copie</th><th>Sc.Occ</th><th>Pag.Occ</th></tr></thead><tbody>${dettaglio}</tbody></table></div>
-      <p class="hint-inline" style="margin:6px 0 0;">📥 Il recap dell'ordine è stato scaricato in Excel. Il N. ordine interno compare anche in "Ordini inviati a Messaggerie" qui sotto.</p>
-    `;
-    resultEl.style.display = 'block';
-    resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    pollOrdiniInAttesa(esiti);
-    // La pagina resta visibile 10 secondi, poi si azzera tutto per un nuovo ordine
-    clearInterval(rifAzzeraTimer);
-    let secondi = 10;
-    rifAzzeraTimer = setInterval(() => {
-      secondi--;
-      const c = document.getElementById('rif-azzera-conto');
-      if (c) c.textContent = `la pagina si azzera tra ${secondi} secondi`;
-      if (secondi <= 0) rifAzzeraPagina(true);
-    }, 1000);
+      <div><b>Destinazione</b>: ${escapeHtml(destTxt)}</div>
+      <div style="max-height:180px; overflow:auto; margin-top:8px;"><table style="font-size:12px; width:100%;"><thead><tr><th>EAN</th><th>Titolo</th><th>Copie</th></tr></thead><tbody>${dettaglio}</tbody></table></div>
+      <p style="margin:8px 0 0;">📥 Il recap Excel con il numero d'ordine è stato scaricato.${mancanti ? ' Messaggerie non ha ancora assegnato il numero: lo trovi tra poco in "Ordini inviati a Messaggerie".' : ''}</p>
+      <p class="hint-inline" style="margin:4px 0 0;">Premi OK: la pagina si azzera per un nuovo ordine.</p>`, false);
+    rifAzzeraPagina(true);
+    rifInviatiCarica(); // il numero d'ordine mancante lo scrive anche il controllo automatico ogni minuto
   } catch (e) {
     errorEl.textContent = `Invio fallito: ${e.message}`;
+    await blocco.fine(`<p>L'invio non è riuscito: <b>${escapeHtml(e.message || String(e))}</b>.</p><p>Prima di riprovare controlla in "Ordini inviati a Messaggerie" se l'ordine è comunque arrivato.</p>`, true);
   } finally {
     btn.disabled = false;
     btn.textContent = '📤 Invia ordine';
