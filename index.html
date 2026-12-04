@@ -4,6 +4,9 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>BookUp | PDE</title>
+<!-- Kit accesso del PDE Hub (si collega, non si copia): con la sessione del Hub già presente il login
+     non compare; gruppi non abilitati vedono il popup; "Vedi come" con ?pde_simula=agenti -->
+<script src="https://albertospde.github.io/pde-hub/assets/pde-accesso.js" data-login="#login-screen"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -544,6 +547,7 @@
   .ar-dec:disabled{ opacity:.5; cursor:wait; }
   .bu-copia-btn{ border:none; background:transparent; cursor:pointer; padding:0 3px; margin-left:3px; font-size:0.9em; line-height:1; opacity:.65; vertical-align:middle; }
   .bu-copia-btn:hover{ opacity:1; }
+  #bu-simula-barra{ position:sticky; top:0; z-index:60; background:#7c3aed; color:#fff; text-align:center; font-size:13px; font-weight:700; padding:5px 12px; }
   /* Finestra bloccante durante gli invii */
   .bu-blocco-ov{ position:fixed; inset:0; z-index:100000; background:rgba(10,18,40,.62); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); display:flex; align-items:center; justify-content:center; padding:16px; cursor:wait; }
   .bu-blocco-box{ background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:18px; box-shadow:0 24px 60px rgba(0,0,0,.35); width:min(460px, 100%); padding:26px 24px 22px; text-align:center; cursor:default; }
@@ -4820,6 +4824,8 @@ async function checkSession(){
 }
 
 function showLogin(){
+  // sessione del Hub scaduta: il kit aveva nascosto il login, qui va rimostrato
+  document.documentElement.classList.remove('pde-sessione');
   document.getElementById('login-screen').style.display = 'flex';
   document.getElementById('app').style.display = 'none';
 }
@@ -4833,14 +4839,24 @@ function showApp(user){
   currentUser = user;
   isAdmin = user.user_metadata?.role === 'admin';
   isAgente = user.user_metadata?.role === 'agente';
+  // "Vedi come" del PDE Hub (?pde_simula=agenti, solo gestori): interfaccia da agente, dati dell'account vero
+  const simulaAgente = !!(window.PDE_ACCESSO && window.PDE_ACCESSO.simula === 'agenti');
+  if (simulaAgente) { isAgente = true; isAdmin = false; }
   document.body.classList.toggle('bu-agente', isAgente);
-  buApplicaSezioniAgente(user);
+  document.body.classList.toggle('bu-simula-agente', simulaAgente);
+  if (simulaAgente && !document.getElementById('bu-simula-barra')) {
+    const b = document.createElement('div');
+    b.id = 'bu-simula-barra';
+    b.textContent = '👁 Stai vedendo BookUp come un agente (Vedi come del PDE Hub): sezioni e pulsanti da agente, dati del tuo account.';
+    document.getElementById('app').prepend(b);
+  }
+  buApplicaSezioniAgente(simulaAgente ? { app_metadata: {} } : user);
   initApp();
   goHome();
   // Le sezioni abilitate (app_metadata.bookup_sezioni) si rileggono dal server: quelle nel
   // browser possono essere vecchie (es. BookUp aperto dal PDE Hub con una sessione già salvata).
   sb.auth.getUser().then(({ data }) => {
-    if (!data || !data.user) return;
+    if (!data || !data.user || simulaAgente) return;
     const prima = [...agenteSezioniExtra].sort().join(',');
     currentUser = { ...currentUser, app_metadata: data.user.app_metadata };
     buApplicaSezioniAgente(data.user);
@@ -19080,6 +19096,7 @@ function uaExport(){
 }
 
 function isAdminUser(){
+  if (document.body.classList.contains('bu-simula-agente')) return false; // "Vedi come" agente
   return state.rpnRole === 'amministratore';
 }
 
@@ -21913,7 +21930,7 @@ function ouUpdateTurnoBarNow(bar){
 // Ruolo admin deciso dal database (ou_is_admin: app_metadata, non modificabile
 // dall'utente) — è lo stesso controllo che applicano le regole RLS sulle tabelle.
 async function ouCheckAdmin(){
-  try { const { data, error } = await sb.rpc('ou_is_admin'); ou.isAdmin = !error && data === true; }
+  try { const { data, error } = await sb.rpc('ou_is_admin'); ou.isAdmin = !error && data === true && !document.body.classList.contains('bu-simula-agente'); }
   catch (_e) { ou.isAdmin = false; }
   return ou.isAdmin;
 }
