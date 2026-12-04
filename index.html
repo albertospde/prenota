@@ -2612,7 +2612,7 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
               <div class="field"><label>Editore originario</label><input type="text" id="at-orig" style="text-transform:uppercase;"></div>
               <div class="field"><label>Disegnatore</label><input type="text" id="at-disegnatore" style="text-transform:uppercase;"></div>
               <div class="field"><label>Sceneggiatore</label><input type="text" id="at-sceneggiatore" style="text-transform:uppercase;"></div>
-              <div class="field" style="align-self:end;"><label class="cp-tipo"><input type="checkbox" id="at-matpub"> Materiale pubblicitario</label></div>
+              <div class="field" style="align-self:end; min-width:0;"><label class="cp-tipo" style="white-space:nowrap; padding:10px 0;"><input type="checkbox" id="at-matpub" style="width:auto; flex:none; margin:0;"> Materiale pubblicitario</label></div>
             </div>
             <div class="row" style="align-items:center; gap:10px; margin-top:12px;">
               <button type="button" class="btn-primary btn-sm" onclick="atAggiungi()">＋ Aggiungi alla lista</button>
@@ -9756,7 +9756,7 @@ function atRenderLista(){
   if (!atState.lista.length) { box.innerHTML = ''; return; }
   box.innerHTML = `<h4 style="margin:14px 0 6px;">Da inviare a Messaggerie (${atState.lista.length})</h4>
     <div style="overflow-x:auto;"><table style="font-size:12.5px;"><thead><tr><th>EAN</th><th>Titolo</th><th>Editore</th><th>Collana</th><th>Gen.</th><th>IVA</th><th class="ou-num">Prezzo</th><th>Autore</th><th></th></tr></thead><tbody>
-    ${atState.lista.map((x, i) => `<tr><td class="ou-mono">${escapeHtml(x.card.ean)}</td><td>${escapeHtml(x.card.longTitle)}</td><td>${escapeHtml(atCod(x.ed.code))} · ${atUtenza(x.ed.account)}</td><td>${escapeHtml(x.card.editorialSeriesCode)}</td><td>${escapeHtml(x.card.genre)}</td><td>${escapeHtml(x.card.vatCode)}</td><td class="ou-num">${x.card.price.toFixed(2).replace('.', ',')}</td><td>${escapeHtml(x.card.author)}</td><td><button type="button" class="ou-del" onclick="atState.lista.splice(${i},1); atRenderLista();">✕</button></td></tr>`).join('')}
+    ${atState.lista.map((x, i) => `<tr><td class="ou-mono">${escapeHtml(x.card.ean)}</td><td>${escapeHtml(x.card.longTitle)}</td><td>${escapeHtml(atCod(x.ed.code))}${x.ed.nome ? ' – ' + escapeHtml(x.ed.nome) : ''} · ${atUtenza(x.ed.account)}</td><td>${escapeHtml(x.card.editorialSeriesCode)}</td><td>${escapeHtml(x.card.genre)}</td><td>${escapeHtml(x.card.vatCode)}</td><td class="ou-num">${x.card.price.toFixed(2).replace('.', ',')}</td><td>${escapeHtml(x.card.author)}</td><td><button type="button" class="ou-del" onclick="atState.lista.splice(${i},1); atRenderLista();">✕</button></td></tr>`).join('')}
     </tbody></table></div>
     <button type="button" class="btn-primary btn-sm" style="margin-top:10px;" onclick="atInvia()">📤 Invia ${atState.lista.length} ${atState.lista.length === 1 ? 'titolo' : 'titoli'} a Messaggerie</button>`;
 }
