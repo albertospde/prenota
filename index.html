@@ -7846,7 +7846,14 @@ async function rpnApiCallOnce(path, options = {}) {
   const { data: { session } } = await sb.auth.getSession();
   const token = session ? session.access_token : SUPABASE_ANON_KEY;
   // Analisi inevasi: edge function a sé (rpn-inevasi), stesso login portale ordini di rpn-sync
-  const endpoint = path === 'verifica-ordini-inevasi' ? `${SUPABASE_URL}/functions/v1/rpn-inevasi` : `${RPN_PROXY_BASE}/${path}`;
+  let endpoint = path === 'verifica-ordini-inevasi' ? `${SUPABASE_URL}/functions/v1/rpn-inevasi` : `${RPN_PROXY_BASE}/${path}`;
+  // Ordine con destinazione alternativa: rpn-sync mandava a Messaggerie nomi di campo sbagliati
+  // (ragione sociale e CAP persi, segnalato da Messaggerie il 04/12/2026): passa da
+  // rifornimento-destinazione, che usa i nomi della pagina Messaggerie (name, zipCode, ...).
+  if (path === 'rifornimento-order') {
+    let corpoOrd = {}; try { corpoOrd = JSON.parse(options.body || '{}'); } catch (_e) { /* */ }
+    if (corpoOrd.destination && corpoOrd.destination.companyName) endpoint = `${SUPABASE_URL}/functions/v1/rifornimento-destinazione`;
+  }
   const res = await fetch(endpoint, {
     ...options,
     headers: {
