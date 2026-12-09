@@ -11870,6 +11870,14 @@ function trasmAnnoDelLancio(o){
   return (m === 12 && Number(o.numero) <= 10) ? y + 1 : y;
 }
 
+// Anno del lancio selezionato da passare a RPN (lancio_year): senza, RPN cerca
+// il numero nell'anno in corso e a dicembre non trova i primi lanci dell'anno dopo.
+function trasmAnnoQs(){
+  const o = (trasmState.lanciOptions || []).find(x => Number(x.numero) === Number(trasmState.numeroLancio) && (!trasmState.annoLancio || Number(x.anno) === Number(trasmState.annoLancio)));
+  const a = o ? trasmAnnoDelLancio(o) : null;
+  return a ? `&anno=${a}` : '';
+}
+
 function trasmFmtDataIt(iso){
   if (!iso) return '';
   const [aaaa, mm, gg] = String(iso).slice(0, 10).split('-');
@@ -12424,7 +12432,7 @@ async function trasmCaricaTitoli(){
   statusEl.textContent = `Carico i titoli dal lancio ${trasmFormatNumeroLancio(numero)} su RPN…`;
   try {
     const codiceApi = Math.round(numero * 10);
-    const data = await trasmissioneApiCall(`trasmissione-list?lancio=${codiceApi}`);
+    const data = await trasmissioneApiCall(`trasmissione-list?lancio=${codiceApi}${trasmAnnoQs()}`);
     trasmState.titoli = data.titoli || [];
     trasmState.selected = new Set();
     trasmState.sortKey = null;
@@ -12465,7 +12473,7 @@ async function trasmCaricaTitoliPerRicerca(){
   statusEl.textContent = `Carico i titoli dal lancio ${trasmFormatNumeroLancio(numero)} su RPN…`;
   try {
     const codiceApi = Math.round(numero * 10);
-    const data = await trasmissioneApiCall(`trasmissione-list?lancio=${codiceApi}`);
+    const data = await trasmissioneApiCall(`trasmissione-list?lancio=${codiceApi}${trasmAnnoQs()}`);
     trasmState.titoli = data.titoli || [];
     trasmState.selected = new Set();
     trasmState.sortKey = null;
