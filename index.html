@@ -5007,7 +5007,10 @@ function initApp(){
   document.getElementById('ordini-righe-export-tutti-btn').addEventListener('click', ordiniEsportaTutti);
   document.getElementById('ordini-dettaglio-export-btn').addEventListener('click', () => exportTableToExcel('ordini-dettaglio-table', 'BookUp_DettaglioOrdine', document.getElementById('ordini-dettaglio-numero').textContent || ''));
   document.getElementById('trasm-lancio-select').addEventListener('change', (e) => {
-    trasmState.numeroLancio = parseFloat(e.target.value);
+    const o = trasmState.lanciOptions[Number(e.target.value)];
+    if (!o) return;
+    trasmState.numeroLancio = parseFloat(o.numero);
+    trasmState.annoLancio = o.anno;
   });
   document.getElementById('trasm-aggiorna-btn').addEventListener('click', trasmCaricaTitoli);
   document.getElementById('trasm-seleziona-tutti-btn').addEventListener('click', trasmToggleSelezionaTutti);
@@ -11857,6 +11860,16 @@ function trasmFormatNumeroLancio(n){
   return String(n);
 }
 
+// Anno del lancio (non della data di iscrizione): i primi lanci dell'anno
+// chiudono le iscrizioni a dicembre dell'anno prima (es. lancio 2/2027,
+// iscrizione 10/12/2026).
+function trasmAnnoDelLancio(o){
+  const iso = String(o.dataIscrizione || '');
+  const y = parseInt(iso.slice(0, 4), 10), m = parseInt(iso.slice(5, 7), 10);
+  if (!Number.isFinite(y)) return o.anno;
+  return (m === 12 && Number(o.numero) <= 10) ? y + 1 : y;
+}
+
 function trasmFmtDataIt(iso){
   if (!iso) return '';
   const [aaaa, mm, gg] = String(iso).slice(0, 10).split('-');
@@ -12139,14 +12152,22 @@ async function openTrasmissioneSection(){
 
     const trovato = trasmTrovaLancioSettimanaDaCalendario(righe);
 
-    select.innerHTML = trasmState.lanciOptions.map(o =>
-      `<option value="${o.numero}">${trasmFormatNumeroLancio(o.numero)} — iscrizione ${trasmFmtDataIt(o.dataIscrizione)}${trovato && trovato.riga.numero_lancio === o.numero && trovato.riga.anno === o.anno ? (trovato.inSettimana ? ' (settimana corrente)' : ' (prossimo)') : ''}</option>`
-    ).join('');
+    // I numeri dei lanci ricominciano ogni anno (2026 e 2027 hanno entrambi
+    // il lancio 4, 5…): la voce della tendina è l'indice nell'elenco, non il
+    // numero, e i lanci sono raggruppati per anno del lancio.
+    const idxTrovato = trovato ? righe.indexOf(trovato.riga) : -1;
+    const gruppi = new Map();
+    trasmState.lanciOptions.forEach((o, i) => {
+      const a = trasmAnnoDelLancio(o);
+      if (!gruppi.has(a)) gruppi.set(a, []);
+      gruppi.get(a).push(`<option value="${i}">${trasmFormatNumeroLancio(o.numero)}/${a} — iscrizione ${trasmFmtDataIt(o.dataIscrizione)}${i === idxTrovato ? (trovato.inSettimana ? ' (settimana corrente)' : ' (prossimo)') : ''}</option>`);
+    });
+    select.innerHTML = [...gruppi.entries()].map(([a, opts]) => `<optgroup label="Lanci ${a}">${opts.join('')}</optgroup>`).join('');
 
     if (trovato) {
       const { riga, inSettimana } = trovato;
-      select.value = String(riga.numero_lancio);
-      trasmState.numeroLancio = riga.numero_lancio;
+      select.value = String(idxTrovato);
+      trasmState.numeroLancio = parseFloat(riga.numero_lancio);
       trasmState.annoLancio = riga.anno;
       if (inSettimana) {
         statusEl.textContent = `Lancio della settimana: ${trasmFormatNumeroLancio(riga.numero_lancio)} (iscrizione ${trasmFmtDataIt(riga.data_iscrizione)}). Premi "Aggiorna lista titoli" per caricarlo da RPN.`;
@@ -12156,8 +12177,8 @@ async function openTrasmissioneSection(){
       }
     } else {
       const ultimo = trasmState.lanciOptions[trasmState.lanciOptions.length - 1];
-      select.value = String(ultimo.numero);
-      trasmState.numeroLancio = ultimo.numero;
+      select.value = String(trasmState.lanciOptions.length - 1);
+      trasmState.numeroLancio = parseFloat(ultimo.numero);
       trasmState.annoLancio = ultimo.anno;
       statusEl.textContent = 'Il calendario caricato non copre la settimana corrente: seleziona manualmente il lancio, oppure carica un calendario più recente.';
       statusEl.style.color = 'var(--danger)';
