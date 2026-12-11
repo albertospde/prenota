@@ -3419,7 +3419,7 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
     <li>Usa il file del cliente (Excel o PDF) oppure il <b>⬇️ Scarica template</b>. Servono almeno <b>EAN</b> e <b>copie</b>.</li>
     <li>Scegli il file e premi <b>Analizza file</b>.</li>
     <li>Rispondi alle domande che compaiono: <b>codice cliente</b> se manca (puoi cercare la libreria o scartare le righe senza codice), <b>sconto/pagamento occasionale</b> se mancano.</li>
-    <li>Controlla la tabella e la <b>quadratura</b> (righe e copie devono tornare con il file).</li>
+    <li>Controlla la tabella e la <b>quadratura</b> (righe e copie devono tornare con il file). In tabella vedi le <b>condizioni base</b> del cliente e puoi cambiare copie, sovrasconto e pagamento riga per riga o <b>su tutte le righe</b>; 🗑 toglie una riga.</li>
     <li>Premi <b>Conferma e invia a RPN</b>. Alla fine scarica il riepilogo se ti serve.</li>
   </ol>
   <h5>B bis. Preparare il file per uno o più clienti — riquadro «Scarica cedola per cliente»</h5>
@@ -3469,9 +3469,23 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
         <div id="bulk-mismatch-warning" style="display:none; margin-top:14px; padding:12px 14px; background:var(--danger-bg); border:2px solid var(--danger); border-radius:10px;"></div>
         <div id="bulk-summary" style="display:none; margin-top:14px;">
           <p class="hint-inline" id="bulk-summary-text"></p>
+          <div class="ins-bulk" id="bulk-modifica-tutte" style="display:none; margin:8px 0;">
+            <span class="ins-bulk-lbl"><b>Su tutte le righe</b> · Copie</span>
+            <input type="number" min="1" id="bulk-mt-copie" style="width:70px;" />
+            <button type="button" class="btn-secondary btn-sm" id="bulk-mt-copie-btn">Applica</button>
+            <span class="ins-bulk-sep"></span>
+            <span class="ins-bulk-lbl">Sovrasconto %</span>
+            <input type="number" min="0" max="20" step="0.01" id="bulk-mt-sc" style="width:70px;" />
+            <button type="button" class="btn-secondary btn-sm" id="bulk-mt-sc-btn">Applica</button>
+            <span class="ins-bulk-sep"></span>
+            <span class="ins-bulk-lbl">Pagamento</span>
+            <select id="bulk-mt-pag"></select>
+            <button type="button" class="btn-secondary btn-sm" id="bulk-mt-pag-btn">Applica</button>
+          </div>
+          <p class="hint-inline" id="bulk-totali-live" style="display:none; margin:4px 0 8px; font-weight:600;"></p>
           <table id="bulk-diff-table" style="display:none;">
             <thead>
-              <tr><th>EAN</th><th>Cliente</th><th>Cedola</th><th>Attuale</th><th>Nuova</th></tr>
+              <tr><th>EAN</th><th>Cliente</th><th>Cedola</th><th>Attuale</th><th>Nuova</th><th>Sovrasc. %</th><th>Pag(occ)</th><th title="Sconto e pagamento di anagrafica del cliente per il titolo (Messaggerie)">Cond. base</th><th></th></tr>
             </thead>
             <tbody id="bulk-diff-tbody"></tbody>
           </table>
@@ -4184,11 +4198,13 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
               <input type="text" id="rif-titolo-search-input" autocomplete="off" placeholder="Scrivi: i risultati compaiono mentre scrivi" />
             </div>
             <button type="button" class="btn-secondary btn-sm" id="rif-titolo-cerca-btn">🔍 Cerca</button>
+            <button type="button" class="btn-secondary btn-sm" id="rif-elenco-btn" title="Tutti i titoli che Messaggerie trova per questo testo (es. un autore o una collana), su tutte le pagine: li selezioni e li metti nel carrello insieme">📚 Tutti i titoli (autore, collana…)</button>
             <button type="button" class="btn-secondary btn-sm" id="rif-incolla-toggle-btn">📋 Incolla lista</button>
             <button type="button" class="btn-secondary btn-sm" id="rif-upload-toggle-btn">📁 Carica file</button>
             <button type="button" class="btn-secondary btn-sm" id="rif-template-download-btn">📥 Scarica template</button>
           </div>
           <div id="rif-titolo-risultati" style="margin-top:8px;"></div>
+          <div id="rif-elenco-box" style="display:none; margin-top:10px; padding:10px; background:var(--card); border:1px solid var(--border); border-radius:10px;"></div>
 
           <div id="rif-incolla-form" style="display:none; margin-top:10px; padding:10px; background:var(--card); border:1px solid var(--border); border-radius:10px;">
             <label>Una riga per titolo: <code>EAN;copie;sconto;pagamento</code> (solo EAN obbligatorio, es. <code>9788845941009;3;10;36</code>)</label>
@@ -4209,6 +4225,11 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
           <div class="ins-step-head"><span class="step-badge">3</span><span>Carrello</span></div>
           <div class="ins-step-body">
           <div class="rif-cond">
+            <div class="ins-bulk" title="Stesse copie su tutte le righe del carrello">
+              <span class="ins-bulk-lbl"><b>Copie</b> su tutte</span>
+              <input type="number" min="1" id="rif-copie-tutte" />
+              <button type="button" class="btn-secondary btn-sm" id="rif-copie-tutte-applica-btn">Applica</button>
+            </div>
             <div class="ins-bulk agente-hide" title="Scrivi il totale che vuoi ottenere: calcoliamo noi Sc.Occ/Pag.Occ rispetto all'anagrafica del cliente">
               <span class="ins-bulk-lbl"><b>Totale desiderato</b> · Sconto</span>
               <input type="number" min="0" max="100" id="rif-tric-sconto-tutte" />
@@ -5106,6 +5127,10 @@ function initApp(){
   document.getElementById('select-giro').addEventListener('change', onGiroChange);
   document.getElementById('insert-storico-toggle').addEventListener('change', onInsertStoricoToggle);
   document.getElementById('bulk-pagamento-tutte').innerHTML = `<option value="">—</option>${dilazioneOptionsHtml('')}`;
+  document.getElementById('bulk-mt-pag').innerHTML = bulkPagOptionsHtml('');
+  document.getElementById('bulk-mt-copie-btn').addEventListener('click', () => bulkApplicaTutte('qta'));
+  document.getElementById('bulk-mt-sc-btn').addEventListener('click', () => bulkApplicaTutte('sovrasconto'));
+  document.getElementById('bulk-mt-pag-btn').addEventListener('click', () => bulkApplicaTutte('dilazionePagamento'));
   document.getElementById('bulk-sconto-applica-btn').addEventListener('click', applyScontoTutteLeRighe);
   document.getElementById('bulk-pagamento-applica-btn').addEventListener('click', applyPagamentoTutteLeRighe);
   msddInit('select-cedola', {
@@ -5240,6 +5265,15 @@ function initApp(){
   document.getElementById('rif-cliente-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { document.getElementById('rif-cliente-dropdown').classList.remove('show'); runRifClienteSearch(); } });
   document.getElementById('rif-cliente-avanzata-citta').addEventListener('keydown', (e) => { if (e.key === 'Enter') { document.getElementById('rif-cliente-dropdown').classList.remove('show'); runRifClienteSearch(); } });
   document.getElementById('rif-titolo-cerca-btn').addEventListener('click', runRifTitoloSearch);
+  document.getElementById('rif-elenco-btn').addEventListener('click', rifElencoCerca);
+  document.getElementById('rif-copie-tutte-applica-btn').addEventListener('click', () => {
+    const v = parseInt(document.getElementById('rif-copie-tutte').value, 10);
+    if (!Number.isFinite(v) || v < 1) { showToast('Scrivi un numero di copie (almeno 1).', true); return; }
+    if (!state.rifCart.length) { showToast('Il carrello è vuoto.', true); return; }
+    state.rifCart.forEach(r => { r.quantity = v; });
+    renderRifCart();
+    showToast(`${v} cop${v === 1 ? 'ia' : 'ie'} su tutte le ${state.rifCart.length} righe del carrello.`);
+  });
   document.getElementById('rif-titolo-search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') runRifTitoloSearch(); });
   document.getElementById('rif-titolo-search-input').addEventListener('input', debounce(() => {
     const q = document.getElementById('rif-titolo-search-input').value.trim();
@@ -10069,6 +10103,127 @@ async function runRifTitoloSearch(){
   }
 }
 
+// ── TUTTI I TITOLI DI UN AUTORE / COLLANA (ordine manuale rifornimenti) ──
+// ou-titoli { elenco } scorre tutte le pagine di Messaggerie per il testo scritto;
+// qui si filtra per autore/collana/editore/titolo, si spuntano i titoli e si
+// mettono nel carrello insieme con le stesse copie (e sconto/pagamento se scritti):
+// il carrello mostra già le condizioni di anagrafica del cliente.
+const rifElenco = { titoli: [], sel: new Set(), filtro: '', query: '', tok: 0 };
+async function rifElencoCerca(){
+  const query = document.getElementById('rif-titolo-search-input').value.trim();
+  const box = document.getElementById('rif-elenco-box');
+  if (query.length < 3) { showToast('Scrivi almeno 3 caratteri (es. il cognome dell\'autore o il nome della collana).', true); return; }
+  _rifTitoloTok++; document.getElementById('rif-titolo-risultati').innerHTML = '';
+  const tok = ++rifElenco.tok;
+  box.style.display = 'block';
+  box.innerHTML = `<span class="hint-inline">📚 Cerco tutti i titoli per "<b>${escapeHtml(query)}</b>" su Messaggerie, pagina dopo pagina…</span>`;
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    const token = session ? session.access_token : SUPABASE_ANON_KEY;
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/ou-titoli`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ elenco: query }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (tok !== rifElenco.tok) return;
+    if (!res.ok) throw new Error(data.error || `Errore ${res.status}`);
+    if (!Array.isArray(data.titles)) throw new Error('la funzione ou-titoli non conosce ancora la ricerca "elenco"');
+    // ordine: autore, collana, titolo
+    const k = (t) => `${t.author || ''}|${t.series || ''}|${t.title || ''}`.toUpperCase();
+    rifElenco.titoli = data.titles.slice().sort((a, b) => k(a).localeCompare(k(b), 'it'));
+    rifElenco.sel = new Set(); rifElenco.filtro = ''; rifElenco.query = query;
+    rifElenco.troncato = !!data.troncato;
+    rifElencoRender();
+  } catch (e) {
+    if (tok === rifElenco.tok) box.innerHTML = `<span class="hint-inline" style="color:var(--danger);">Errore nella ricerca: ${escapeHtml(e.message)}</span>`;
+  }
+}
+function rifElencoVisibili(){
+  const f = rifElenco.filtro.trim().toUpperCase();
+  if (!f) return rifElenco.titoli;
+  const parole = f.split(/\s+/);
+  return rifElenco.titoli.filter(t => { const s = `${t.ean} ${t.title} ${t.author} ${t.series} ${t.publisher}`.toUpperCase(); return parole.every(p => s.includes(p)); });
+}
+function rifElencoRender(){
+  const box = document.getElementById('rif-elenco-box');
+  const tutti = rifElenco.titoli;
+  if (!tutti.length) { box.innerHTML = `<span class="hint-inline">Nessun titolo trovato per "${escapeHtml(rifElenco.query)}". Messaggerie cerca le parole in titolo, autore ed editore: per una collana cerca l'editore e scrivi la collana nel filtro dell'elenco.</span> <button type="button" class="btn-secondary btn-sm" onclick="rifElencoChiudi()">Chiudi</button>`; return; }
+  const vis = rifElencoVisibili();
+  const fmtData = (d) => String(d || '').replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, (_m, a, m, g) => `${g}/${m}/${a}`);
+  const tuttiSel = vis.length && vis.every(t => rifElenco.sel.has(t.ean));
+  box.innerHTML = `
+    <div class="row" style="align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+      <b>📚 ${tutti.length} titoli per "${escapeHtml(rifElenco.query)}"</b>${rifElenco.troncato ? ' <span class="hint-inline" style="color:var(--danger);">(Messaggerie ne ha altri: aggiungi una parola alla ricerca, es. editore + autore)</span>' : ''}
+      <span style="flex:1;"></span>
+      <button type="button" class="btn-secondary btn-sm" onclick="rifElencoChiudi()">✕ Chiudi</button>
+    </div>
+    <div class="row" style="align-items:flex-end; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+      <div class="field field-sm" style="flex:2; min-width:220px;">
+        <label>Filtra l'elenco <span class="hint-inline">(collana, autore, editore, titolo: per una collana cerca l'editore e scrivila qui)</span></label>
+        <input type="text" id="rif-elenco-filtro" value="${escapeHtml(rifElenco.filtro)}" autocomplete="off" placeholder="es. il nome della collana" />
+      </div>
+      <div class="field field-sm" style="flex:none;"><label>Copie per ciascuno</label><input type="number" min="1" value="1" id="rif-elenco-copie" style="width:80px;" /></div>
+      <div class="field field-sm" style="flex:none;"><label>Sc.Occ <span class="hint-inline">(facolt.)</span></label><input type="number" min="0" max="100" id="rif-elenco-sc" style="width:80px;" /></div>
+      <div class="field field-sm" style="flex:none;"><label>Pag.Occ <span class="hint-inline">(facolt.)</span></label><input type="text" list="meli-pagocc-list" id="rif-elenco-pag" style="width:80px;" /></div>
+      <button type="button" class="btn-primary btn-sm" id="rif-elenco-aggiungi" ${rifElenco.sel.size ? '' : 'disabled'}>🛒 Metti nel carrello i ${rifElenco.sel.size} selezionati</button>
+    </div>
+    <div style="max-height:380px; overflow:auto;">
+      <table class="meli-table" style="font-size:0.85em;">
+        <thead><tr>
+          <th style="width:28px;"><input type="checkbox" id="rif-elenco-tutti" ${tuttiSel ? 'checked' : ''} title="Seleziona/deseleziona tutti quelli visibili" /></th>
+          <th>EAN</th><th>Titolo</th><th>Autore</th><th>Collana</th><th>Editore</th><th>Data pubbl.</th><th class="meli-cell-num">Prezzo</th><th>Stato</th>
+        </tr></thead>
+        <tbody>${vis.map(t => `<tr>
+          <td><input type="checkbox" data-rif-el="${escapeHtml(t.ean)}" ${rifElenco.sel.has(t.ean) ? 'checked' : ''} /></td>
+          <td class="ou-mono">${escapeHtml(t.ean)}</td><td class="meli-cell-title">${escapeHtml(t.title || '')}</td>
+          <td>${escapeHtml(t.author || '')}</td><td>${escapeHtml(t.series || '')}</td><td>${escapeHtml(t.publisher || '')}</td>
+          <td>${escapeHtml(fmtData(t.launchDate))}</td><td class="meli-cell-num">${t.price != null && t.price !== '' ? Number(t.price).toFixed(2) + ' €' : ''}</td>
+          <td title="${escapeHtml([t.saleStatus, t.articleStatus].filter(Boolean).join(' · '))}">${escapeHtml([t.saleStatusCode, t.articleStatusCode].filter(Boolean).join('-'))}</td>
+        </tr>`).join('') || '<tr><td colspan="9" class="hint-inline">Nessun titolo con questo filtro.</td></tr>'}</tbody>
+      </table>
+    </div>
+    <p class="hint-inline" style="margin:6px 0 0;">${vis.length < tutti.length ? `Visibili ${vis.length} di ${tutti.length} · ` : ''}Selezionati ${rifElenco.sel.size}. Nel carrello trovi poi sconto e pagamento di anagrafica del cliente e puoi cambiare copie, Sc.Occ e Pag.Occ su tutte le righe.</p>`;
+  const filtro = document.getElementById('rif-elenco-filtro');
+  filtro.addEventListener('input', debounce(() => {
+    rifElenco.filtro = filtro.value; const pos = filtro.selectionStart;
+    rifElencoRender();
+    const nf = document.getElementById('rif-elenco-filtro'); nf.focus(); nf.setSelectionRange(pos, pos);
+  }, 250));
+  document.getElementById('rif-elenco-tutti').addEventListener('change', (e) => {
+    rifElencoVisibili().forEach(t => { if (e.target.checked) rifElenco.sel.add(t.ean); else rifElenco.sel.delete(t.ean); });
+    rifElencoRender();
+  });
+  box.querySelectorAll('[data-rif-el]').forEach(cb => cb.addEventListener('change', () => {
+    if (cb.checked) rifElenco.sel.add(cb.dataset.rifEl); else rifElenco.sel.delete(cb.dataset.rifEl);
+    const b = document.getElementById('rif-elenco-aggiungi');
+    b.disabled = !rifElenco.sel.size; b.textContent = `🛒 Metti nel carrello i ${rifElenco.sel.size} selezionati`;
+  }));
+  document.getElementById('rif-elenco-aggiungi').addEventListener('click', rifElencoAggiungi);
+}
+function rifElencoAggiungi(){
+  const scelti = rifElenco.titoli.filter(t => rifElenco.sel.has(t.ean));
+  if (!scelti.length) return;
+  const q = parseInt(document.getElementById('rif-elenco-copie').value, 10);
+  const sc = document.getElementById('rif-elenco-sc').value.trim();
+  const pag = document.getElementById('rif-elenco-pag').value.trim();
+  scelti.forEach(t => addToRifCart({
+    ean: t.ean, title: t.title, author: t.author, publisher: t.publisher, price: t.price != null && t.price !== '' ? Number(t.price) : null,
+    series: t.series, launchDate: t.launchDate, availability: null,
+    quantity: Number.isFinite(q) && q > 0 ? q : 1,
+    discount: sc !== '' ? sc : undefined, paymentTerm: pag !== '' ? pag : undefined,
+  }, true, true));
+  renderRifCart();
+  resolveRifCartRouting();
+  showToast(`${scelti.length} titoli nel carrello. Le condizioni di anagrafica del cliente compaiono sotto Sc.Occ e Pag.Occ.`);
+  rifElencoChiudi();
+  document.getElementById('rif-cart-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function rifElencoChiudi(){
+  rifElenco.tok++; rifElenco.titoli = []; rifElenco.sel = new Set(); rifElenco.filtro = '';
+  const box = document.getElementById('rif-elenco-box'); box.style.display = 'none'; box.innerHTML = '';
+}
+
 // Ingrandimento copertina a schermo intero, cliccando sulla thumbnail
 // (usa direttamente l'immagine grande del CDN, non quella piccola già caricata).
 function openCoverLightbox(ean){
@@ -10698,8 +10853,21 @@ function rifMassivoRenderRighe(rowErrors){
   const copie = valide.reduce((t, r) => t + (parseInt(r[4], 10) || 0), 0);
   const info = (ean) => rifMassivoTitleCache[ean];
   const disp = (ean) => { const x = info(ean); if (x === undefined) return '<span class="hint-inline">…</span>'; if (!x || x.availability == null) return '<span class="hint-inline">n.d.</span>'; const n = Number(x.availability); return `<span class="${n > 0 ? 'meli-avail-ok' : 'meli-avail-zero'}">${escapeHtml(String(x.availability))}</span>`; };
-  box.innerHTML = `<h4 style="margin:0 0 6px;">Righe da inviare: ${valide.length} righe · ${copie} copie${rifMassivoRighe.length > valide.length ? ` <span style="color:var(--danger); font-weight:600;">· ${rifMassivoRighe.length - valide.length} con errori (non inviate)</span>` : ''}</h4>
-    <div style="max-height:420px; overflow:auto;"><table style="font-size:0.78em; width:100%;"><thead><tr><th>#</th><th>Cliente</th><th>Tipo</th><th>EAN</th><th>Titolo</th><th>Editore</th><th style="text-align:right;">Copie</th><th style="text-align:right;">Disp.</th><th>Sc.Occ</th><th>Pag.Occ</th><th>Rif.</th><th></th></tr></thead><tbody>
+  box.innerHTML = `<h4 style="margin:0 0 6px;" id="rif-massivo-righe-tot">Righe da inviare: ${valide.length} righe · ${copie} copie${rifMassivoRighe.length > valide.length ? ` <span style="color:var(--danger); font-weight:600;">· ${rifMassivoRighe.length - valide.length} con errori (non inviate)</span>` : ''}</h4>
+    <div class="ins-bulk" style="margin:0 0 8px;">
+      <span class="ins-bulk-lbl"><b>Su tutte le righe</b> · Copie</span>
+      <input type="number" min="1" id="rif-mt-copie" style="width:70px;" />
+      <button type="button" class="btn-secondary btn-sm" onclick="rifMassivoApplicaTutte(4, 'rif-mt-copie')">Applica</button>
+      <span class="ins-bulk-sep"></span>
+      <span class="ins-bulk-lbl">Sc.Occ</span>
+      <input type="number" min="0" max="100" id="rif-mt-sc" style="width:70px;" />
+      <button type="button" class="btn-secondary btn-sm" onclick="rifMassivoApplicaTutte(5, 'rif-mt-sc')">Applica</button>
+      <span class="ins-bulk-sep"></span>
+      <span class="ins-bulk-lbl">Pag.Occ</span>
+      <input type="text" list="meli-pagocc-list" id="rif-mt-pag" style="width:70px;" />
+      <button type="button" class="btn-secondary btn-sm" onclick="rifMassivoApplicaTutte(6, 'rif-mt-pag')">Applica</button>
+    </div>
+    <div style="max-height:420px; overflow:auto;"><table style="font-size:0.78em; width:100%;"><thead><tr><th>#</th><th>Cliente</th><th>Tipo</th><th>EAN</th><th>Titolo</th><th>Editore</th><th style="text-align:right;">Copie</th><th style="text-align:right;">Disp.</th><th>Sc.Occ</th><th>Pag.Occ</th><th title="Sconto e pagamento di anagrafica del cliente per il titolo (Messaggerie)">Cond. base</th><th>Rif.</th><th></th></tr></thead><tbody>
     ${rifMassivoRighe.map((r, i) => {
       const ean = String(r[3] ?? '').replace(/\D/g, '');
       const err = motivo[i + rifMassivoPrimaRiga];
@@ -10708,11 +10876,74 @@ function rifMassivoRenderRighe(rowErrors){
         <td>${i + 1}</td><td class="ou-mono">${escapeHtml(String(r[0] ?? '').replace(/^0+/, ''))}</td><td>${escapeHtml(String(r[1] ?? ''))}</td>
         <td class="ou-mono">${escapeHtml(ean)}</td><td data-tit="${escapeHtml(ean)}">${x ? escapeHtml(x.title || '') : (x === null ? '<span class="hint-inline">non trovato</span>' : '<span class="hint-inline">…</span>')}${err ? `<br><b>${escapeHtml(err)}</b>` : ''}</td>
         <td data-ed="${escapeHtml(ean)}">${x ? escapeHtml(x.publisher || '') : ''}</td>
-        <td style="text-align:right;"><b>${escapeHtml(String(r[4] ?? ''))}</b></td><td style="text-align:right;" data-disp="${escapeHtml(ean)}">${disp(ean)}</td>
-        <td>${escapeHtml(String(r[5] ?? ''))}</td><td>${escapeHtml(String(r[6] ?? ''))}</td><td>${escapeHtml(String(r[7] ?? ''))}</td>
+        <td style="text-align:right;"><input type="number" min="1" value="${escapeHtml(String(r[4] ?? ''))}" style="width:58px; font-weight:700;" onchange="rifMassivoModifica(${i}, 4, this.value)" /></td><td style="text-align:right;" data-disp="${escapeHtml(ean)}">${disp(ean)}</td>
+        <td><input type="number" min="0" max="100" value="${escapeHtml(String(r[5] ?? ''))}" style="width:52px;" onchange="rifMassivoModifica(${i}, 5, this.value)" /></td>
+        <td><input type="text" list="meli-pagocc-list" value="${escapeHtml(String(r[6] ?? ''))}" style="width:58px;" onchange="rifMassivoModifica(${i}, 6, this.value)" /></td>
+        <td data-rif-cond="${i}" style="white-space:nowrap;">${bulkCondBaseTxt(String(r[0] ?? ''), ean)}</td>
+        <td>${escapeHtml(String(r[7] ?? ''))}</td>
         <td><button type="button" class="ou-mini-btn danger" title="Elimina questa riga" onclick="rifMassivoEliminaRiga(${i})">🗑</button></td></tr>`;
     }).join('')}</tbody></table></div>`;
   rifMassivoCaricaInfoTitoli();
+  rifMassivoCaricaCondBase();
+}
+// Modifica di copie (4), Sc.Occ (5) o Pag.Occ (6) di una riga: si rifanno gli ordini
+// (raggruppamento e anteprima); la tabella righe si ridisegna solo se cambiano gli errori,
+// così il cursore resta dov'è.
+let _rifMassivoErrKey = '';
+function rifMassivoModifica(i, col, valore){
+  if (!rifMassivoRighe[i]) return;
+  rifMassivoRighe[i][col] = String(valore ?? '').trim();
+  rifMassivoAggiornaDopoModifica();
+}
+function rifMassivoApplicaTutte(col, inputId){
+  const v = String(document.getElementById(inputId).value ?? '').trim();
+  if (col === 4 && !(parseInt(v, 10) > 0)) { showToast('Scrivi le copie (almeno 1).', true); return; }
+  if (!rifMassivoRighe.length) return;
+  rifMassivoRighe.forEach(r => { r[col] = v; });
+  rifMassivoAggiornaDopoModifica(true);
+  showToast(`${col === 4 ? `${v} copie` : col === 5 ? (v ? `Sc.Occ ${v}%` : 'Sc.Occ tolto') : (v ? `Pag.Occ ${v}` : 'Pag.Occ tolto')} su tutte le ${rifMassivoRighe.length} righe.`);
+}
+function rifMassivoAggiornaDopoModifica(ridisegna){
+  const { groups, rowErrors } = rifMassivoRaggruppa(rifMassivoRighe, rifMassivoPrimaRiga);
+  rifMassivoGroups = groups;
+  const key = JSON.stringify(rowErrors);
+  renderRifMassivoPreview(rowErrors, true);
+  if (ridisegna || key !== _rifMassivoErrKey) rifMassivoRenderRighe(rowErrors);
+  else {
+    const motivo = new Set(rowErrors.map(e => (String(e).match(/^Riga (\d+):/) || [])[1]).filter(Boolean).map(Number));
+    const valide = rifMassivoRighe.filter((_r, j) => !motivo.has(j + rifMassivoPrimaRiga));
+    const copie = valide.reduce((t, r) => t + (parseInt(r[4], 10) || 0), 0);
+    const h = document.getElementById('rif-massivo-righe-tot');
+    if (h) h.firstChild.textContent = `Righe da inviare: ${valide.length} righe · ${copie} copie`;
+  }
+  _rifMassivoErrKey = key;
+}
+// Condizioni base (anagrafica) per cliente e titolo, stessa cache dell'anteprima novità.
+let _rifMassivoCondRun = 0;
+async function rifMassivoCaricaCondBase(){
+  const run = ++_rifMassivoCondRun;
+  const perCli = new Map();
+  rifMassivoRighe.forEach(r => {
+    const cli = normCodCli(r[0]), ean = String(r[3] ?? '').replace(/\D/g, '');
+    if (!cli || !/^\d{13}$/.test(ean) || `${cli}|${ean}` in bulkCondBase) return;
+    if (!perCli.has(cli)) perCli.set(cli, new Set());
+    perCli.get(cli).add(ean);
+  });
+  if (!perCli.size) return;
+  await mapWithConcurrency([...perCli.entries()], 2, async ([cli, set]) => {
+    const eans = [...set];
+    for (let k = 0; k < eans.length; k += 100) {
+      const parte = eans.slice(k, k + 100);
+      let cond = {};
+      try { cond = await ouCondizioniCall(cli, parte); } catch (_e) { /* n.d. */ }
+      parte.forEach(e => { bulkCondBase[`${cli}|${e}`] = cond[e] || null; });
+    }
+    if (run !== _rifMassivoCondRun) return;
+    document.querySelectorAll('#rif-massivo-righe td[data-rif-cond]').forEach(td => {
+      const r = rifMassivoRighe[Number(td.dataset.rifCond)];
+      if (r && normCodCli(r[0]) === cli) td.innerHTML = bulkCondBaseTxt(String(r[0]), String(r[3] ?? '').replace(/\D/g, ''));
+    });
+  });
 }
 let _rifMassivoInfoRun = 0;
 async function rifMassivoCaricaInfoTitoli(){
@@ -10725,7 +10956,7 @@ async function rifMassivoCaricaInfoTitoli(){
   if (run === _rifMassivoInfoRun && rifMassivoRighe.length) rifMassivoRenderRighe(rifMassivoRaggruppa(rifMassivoRighe, rifMassivoPrimaRiga).rowErrors);
 }
 
-function renderRifMassivoPreview(rowErrors){
+function renderRifMassivoPreview(rowErrors, senzaScroll){
   const previewEl = document.getElementById('rif-massivo-preview');
   const tbody = document.getElementById('rif-massivo-preview-body');
   const errorsEl = document.getElementById('rif-massivo-preview-errors');
@@ -10747,7 +10978,7 @@ function renderRifMassivoPreview(rowErrors){
   errorsEl.textContent = rowErrors && rowErrors.length ? rowErrors.join('\n') : '';
   rifMassivoErroriLettura = rowErrors ? rowErrors.slice() : [];
   previewEl.style.display = 'block';
-  previewEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (!senzaScroll) previewEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 // Esegue fn su ogni elemento di items con al massimo `limit` esecuzioni in
@@ -11046,12 +11277,17 @@ async function runRifSalesConditionsNow(){
   for (const [account, eansForAccount] of Object.entries(byAccount)) {
     const eans = [...new Set(eansForAccount)];
     try {
-      const data = await rpnApiCall('rifornimento-sales-conditions', {
-        method: 'POST',
-        body: JSON.stringify({ account, customerCode: state.rifCliente.customerCode, documentType, eans }),
-      });
-      if (runId !== _rifSalesConditionsRunId) return; // superata da una richiesta più recente
-      const conditions = data.conditions || [];
+      // a blocchi di 100 EAN (limite di SalesConditions): con la selezione multipla
+      // da autore/collana il carrello può avere centinaia di titoli
+      const conditions = [];
+      for (let k = 0; k < eans.length; k += 100) {
+        const data = await rpnApiCall('rifornimento-sales-conditions', {
+          method: 'POST',
+          body: JSON.stringify({ account, customerCode: state.rifCliente.customerCode, documentType, eans: eans.slice(k, k + 100) }),
+        });
+        if (runId !== _rifSalesConditionsRunId) return; // superata da una richiesta più recente
+        conditions.push(...(data.conditions || []));
+      }
       const byEan = {};
       conditions.forEach(c => { byEan[String(c.ean)] = c; });
       const eansSet = new Set(eans);
@@ -11403,7 +11639,8 @@ function rifAzzeraPagina(risultato){
   state.rifCart = [];
   renderRifCart();
   ['rif-cliente-input', 'rif-cliente-avanzata-citta', 'rif-titolo-search-input', 'rif-order-reference', 'rif-order-notes', 'rif-incolla-textarea',
-   'rif-tric-sconto-tutte', 'rif-tric-pag-tutte', 'rif-tric-scocc-tutte', 'rif-tric-pagocc-tutte'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+   'rif-tric-sconto-tutte', 'rif-tric-pag-tutte', 'rif-tric-scocc-tutte', 'rif-tric-pagocc-tutte', 'rif-copie-tutte'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  rifElencoChiudi();
   ['rif-cliente-error', 'rif-order-error', 'rif-incolla-error', 'rif-upload-error'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = ''; });
   document.getElementById('rif-cliente-dropdown').classList.remove('show');
   document.getElementById('rif-titolo-risultati').innerHTML = '';
@@ -15331,12 +15568,13 @@ async function ccliScriviExcel(etichetta, titoli, clienti, cond){
   let conStili = true;
   try { await gvCaricaXlsxStyle(); } catch (_e) { conStili = false; }
   const pulisci = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
-  const pag = (v) => v == null || v === '' ? null : (/^\d+$/.test(String(v)) ? parseInt(v, 10) : String(v));
+  // pagamento base = codice Messaggerie così com'è (es. 12 = 120 gg), non giorni
+  const pag = (v) => v == null || v === '' ? null : String(v);
   // Intestazioni Copie / Sconto occasionale / Pag(occ) / Codice cliente / N° cedola / EAN:
   // le stesse di SIMPLE_HEADERS, riconosciute da "Carica tante prenotazioni insieme".
-  // "Ragione sociale" (non "Cliente") e "Sconto base %" / "Pag. base (gg)" non vengono
+  // "Ragione sociale" (non "Cliente") e "Sconto base %" / "Pag. base Meli" non vengono
   // scambiate per codice cliente o sconto/pagamento occasionale.
-  const head = ['Codice cliente', 'Ragione sociale', 'N° cedola', 'EAN', 'Titolo', 'Autore', 'Editore', '€', 'Sconto base %', 'Pag. base (gg)', 'Copie', 'Sconto occasionale', 'Pag(occ)'];
+  const head = ['Codice cliente', 'Ragione sociale', 'N° cedola', 'EAN', 'Titolo', 'Autore', 'Editore', '€', 'Sconto base %', 'Pag. base Meli', 'Copie', 'Sconto occasionale', 'Pag(occ)'];
   const NC = head.length, C_BASE = 8, C_COMPILA = 10;
   const aoa = [
     [`${etichetta} — ${clienti.length === 1 ? clienti[0].code + ' ' + clienti[0].name : clienti.length + ' clienti'}`],
@@ -17279,6 +17517,135 @@ async function bulkCambiaCedola(i, sel){
   showToast(`Riga ${row.ean}: cedola cambiata in ${nuova}.`);
 }
 
+// ── Anteprima modificabile del file (novità) ─────────────────────────────
+// Copie, sovrasconto e pagamento si cambiano riga per riga o su tutte le righe:
+// ogni modifica aggiorna bulkSimpleRows (il file che parte con "Conferma") e
+// bulkDiffRows (il confronto usato dopo l'invio), stesso indice. Cond. base =
+// sconto/pagamento di anagrafica del cliente (ou-condizioni), solo da leggere.
+const bulkCondBase = {}; // `${cliente}|${ean}` -> { sconto, pagamento } | null
+function bulkPagOptionsHtml(sel){
+  const s = String(sel ?? '');
+  const extra = s && !DILAZIONE_OPTIONS.some(o => o.value === s) ? `<option value="${escapeHtml(s)}" selected>${escapeHtml(s)} (dal file)</option>` : '';
+  return extra + DILAZIONE_OPTIONS.map(o => `<option value="${o.value}" ${o.value === s ? 'selected' : ''}>${o.value ? o.label + ' gg' : '—'}</option>`).join('');
+}
+function bulkCondBaseTxt(cli, ean){
+  const k = `${normCodCli(cli)}|${ean}`;
+  if (!(k in bulkCondBase)) return '<span class="hint-inline">…</span>';
+  const c = bulkCondBase[k];
+  if (!c) return '<span class="hint-inline">n.d.</span>';
+  // il pagamento è il codice Messaggerie (es. 12 = 120 gg nelle tendine), mostrato così com'è
+  return `${c.sconto != null ? escapeHtml(String(c.sconto)) + '%' : '—'} · pag. ${escapeHtml(c.pagamento ? String(c.pagamento) : '—')}`;
+}
+function bulkRenderDiff(){
+  const tbody = document.getElementById('bulk-diff-tbody');
+  tbody.innerHTML = bulkDiffRows.map((r, i) => {
+    const f = pickRowFields(r);
+    if (!f.known) return `<tr><td colspan="9" style="font-family:monospace; font-size:11.5px;">${escapeHtml(JSON.stringify(r))}</td></tr>`;
+    const row = bulkSimpleRows[i] || {};
+    return `<tr>
+      <td>${escapeHtml(String(f.ean))}</td>
+      <td>${escapeHtml(String(f.libreria))}</td>
+      <td>${bulkCellaCedola(i, String(f.ean), String(f.cedola))}</td>
+      <td data-attuale-idx="${i}"${r.attualeStorico ? ' title="Dallo storico GiroManager: RPN non ha risposto in tempo, può non essere aggiornato"' : ''}>${escapeHtml(String(f.oldQ))}${r.attualeStorico ? ' <span class="hint-inline">(storico)</span>' : ''}</td>
+      <td><input type="number" min="1" value="${escapeHtml(String(row.qta ?? f.newQ))}" style="width:64px;" onchange="bulkModificaRiga(${i}, 'qta', this.value)" /></td>
+      <td><input type="number" min="0" max="20" step="0.01" value="${escapeHtml(String(row.sovrasconto ?? ''))}" style="width:64px;" onchange="bulkModificaRiga(${i}, 'sovrasconto', this.value)" /></td>
+      <td><select onchange="bulkModificaRiga(${i}, 'dilazionePagamento', this.value)">${bulkPagOptionsHtml(row.dilazionePagamento)}</select></td>
+      <td data-condbase-idx="${i}" style="white-space:nowrap;">${bulkCondBaseTxt(f.libreria, String(f.ean))}</td>
+      <td><button type="button" class="ou-mini-btn danger" title="Togli questa riga: non viene inviata" onclick="bulkTogliRiga(${i})">🗑</button></td>
+    </tr>`;
+  }).join('');
+  document.getElementById('bulk-modifica-tutte').style.display = bulkDiffRows.length ? 'flex' : 'none';
+  bulkAggiornaTotaliLive();
+}
+function bulkAggiornaTotaliLive(){
+  const el = document.getElementById('bulk-totali-live');
+  const copie = bulkSimpleRows.reduce((t, r) => t + (Number(r.qta) || 0), 0);
+  el.textContent = `Da inviare a RPN: ${bulkSimpleRows.length} righe · ${copie.toLocaleString('it-IT')} copie (le modifiche fatte qui valgono per l'invio)`;
+  el.style.display = bulkSimpleRows.length ? 'block' : 'none';
+}
+function bulkSincronizza(i){
+  const row = bulkSimpleRows[i], d = bulkDiffRows[i];
+  if (!row || !d) return;
+  d.newQuantity = row.qta;
+  d.condFile = { sovrasconto: row.sovrasconto, dilazionePagamento: row.dilazionePagamento, nOrdine: row.nOrdine };
+}
+function bulkModificaRiga(i, campo, valore){
+  const row = bulkSimpleRows[i];
+  if (!row) return;
+  if (campo === 'qta') {
+    const n = parseInt(valore, 10);
+    if (!Number.isFinite(n) || n < 1) { showToast('Copie: almeno 1. Per non inviare la riga usa 🗑.', true); bulkRenderDiff(); return; }
+    row.qta = n;
+  } else if (campo === 'sovrasconto') {
+    const s = bulkNormSovrasconto(valore);
+    if (s && Number(s) > BULK_SOVRA_MAX) { showToast(`Il sovrasconto non può superare il ${BULK_SOVRA_MAX}%.`, true); bulkRenderDiff(); return; }
+    row.sovrasconto = s;
+  } else {
+    row[campo] = String(valore ?? '').trim();
+  }
+  bulkSincronizza(i);
+  bulkSelectedFile = buildTemplateWorkbook(bulkSimpleRows);
+  bulkAggiornaTotaliLive();
+}
+function bulkTogliRiga(i){
+  if (!bulkSimpleRows[i]) return;
+  bulkSimpleRows.splice(i, 1);
+  bulkDiffRows.splice(i, 1);
+  bulkSelectedFile = bulkSimpleRows.length ? buildTemplateWorkbook(bulkSimpleRows) : null;
+  if (!bulkSimpleRows.length && !bulkManualRows.length) document.getElementById('bulk-confirm-btn').disabled = true;
+  bulkRenderDiff();
+}
+function bulkApplicaTutte(campo){
+  if (!bulkSimpleRows.length && !bulkManualRows.length) return;
+  let v;
+  if (campo === 'qta') {
+    v = parseInt(document.getElementById('bulk-mt-copie').value, 10);
+    if (!Number.isFinite(v) || v < 1) { showToast('Scrivi le copie (almeno 1).', true); return; }
+  } else if (campo === 'sovrasconto') {
+    const raw = document.getElementById('bulk-mt-sc').value;
+    v = bulkNormSovrasconto(raw);
+    if (v && Number(v) > BULK_SOVRA_MAX) { showToast(`Il sovrasconto non può superare il ${BULK_SOVRA_MAX}%.`, true); return; }
+  } else {
+    v = document.getElementById('bulk-mt-pag').value;
+  }
+  // tutto l'analizzato: righe per RPN e righe dei nuovi editori
+  bulkSimpleRows.forEach((r, i) => { r[campo] = v; bulkSincronizza(i); });
+  bulkManualRows.forEach(r => { r[campo] = v; });
+  if (bulkSimpleRows.length) bulkSelectedFile = buildTemplateWorkbook(bulkSimpleRows);
+  bulkRenderDiff();
+  if (bulkManualRows.length) bulkMostraAnteprimaManuali(bulkManualRows);
+  const n = bulkSimpleRows.length + bulkManualRows.length;
+  const nome = campo === 'qta' ? `${v} copie` : campo === 'sovrasconto' ? (v ? `sovrasconto ${v}%` : 'sovrasconto tolto') : (v ? `pagamento ${DILAZIONE_OPTIONS.find(o => o.value === v)?.label || v} gg` : 'pagamento tolto');
+  showToast(`${nome} su tutte le ${n} righe analizzate.`);
+}
+// Condizioni base per cliente: una chiamata ogni 100 EAN, due clienti alla volta.
+let _bulkCondRun = 0;
+async function bulkCaricaCondBase(){
+  const run = ++_bulkCondRun;
+  const perCli = new Map();
+  bulkDiffRows.forEach(r => {
+    const f = pickRowFields(r);
+    const cli = normCodCli(f.libreria), ean = String(f.ean);
+    if (!cli || !/^\d{13}$/.test(ean) || `${cli}|${ean}` in bulkCondBase) return;
+    if (!perCli.has(cli)) perCli.set(cli, new Set());
+    perCli.get(cli).add(ean);
+  });
+  await mapWithConcurrency([...perCli.entries()], 2, async ([cli, set]) => {
+    const eans = [...set];
+    for (let k = 0; k < eans.length; k += 100) {
+      const parte = eans.slice(k, k + 100);
+      let cond = {};
+      try { cond = await ouCondizioniCall(cli, parte); } catch (_e) { /* n.d. */ }
+      parte.forEach(e => { bulkCondBase[`${cli}|${e}`] = cond[e] || null; });
+    }
+    if (run !== _bulkCondRun) return;
+    document.querySelectorAll('#bulk-diff-tbody td[data-condbase-idx]').forEach(td => {
+      const f = pickRowFields(bulkDiffRows[Number(td.dataset.condbaseIdx)] || {});
+      if (normCodCli(f.libreria) === cli) td.innerHTML = bulkCondBaseTxt(f.libreria, String(f.ean));
+    });
+  });
+}
+
 async function rpnUploadFile(path, file){
   const { data: { session } } = await sb.auth.getSession();
   const token = session ? session.access_token : SUPABASE_ANON_KEY;
@@ -17362,6 +17729,8 @@ function resetBulkUpload(){
   document.getElementById('bulk-summary').style.display = 'none';
   document.getElementById('bulk-summary-text').textContent = '';
   document.getElementById('bulk-diff-table').style.display = 'none';
+  document.getElementById('bulk-modifica-tutte').style.display = 'none';
+  document.getElementById('bulk-totali-live').style.display = 'none';
   document.getElementById('bulk-diff-tbody').innerHTML = '';
   document.getElementById('bulk-mismatch-warning').style.display = 'none';
   document.getElementById('bulk-mismatch-warning').innerHTML = '';
@@ -17388,6 +17757,8 @@ function clearBulkSelectionKeepResult(){
   document.getElementById('bulk-summary').style.display = 'none';
   document.getElementById('bulk-summary-text').textContent = '';
   document.getElementById('bulk-diff-table').style.display = 'none';
+  document.getElementById('bulk-modifica-tutte').style.display = 'none';
+  document.getElementById('bulk-totali-live').style.display = 'none';
   document.getElementById('bulk-diff-tbody').innerHTML = '';
   document.getElementById('bulk-mismatch-warning').style.display = 'none';
   document.getElementById('bulk-mismatch-warning').innerHTML = '';
@@ -18397,21 +18768,8 @@ async function handleBulkParse(){
     } else {
       summaryText.textContent = (cedoleRecap ? cedoleRecap + '\n' : '') + `${saved.length} riga/righe verranno aggiornate su RPN` + (bulkManualRows.length ? ` (+ ${bulkManualRows.length} di nuovi editori salvate su BookUp)` : '') + ':';
       summaryText.style.whiteSpace = 'pre-line';
-      tbody.innerHTML = saved.map((r, i) => {
-        const f = pickRowFields(r);
-        if (String(f.newQ) === '0') return '';
-        if (f.known) {
-          return `
-        <tr>
-          <td>${escapeHtml(String(f.ean))}</td>
-          <td>${escapeHtml(String(f.libreria))}</td>
-          <td>${bulkCellaCedola(i, String(f.ean), String(f.cedola))}</td>
-          <td data-attuale-idx="${i}"${r.attualeStorico ? ' title="Dallo storico GiroManager: RPN non ha risposto in tempo, può non essere aggiornato"' : ''}>${escapeHtml(String(f.oldQ))}${r.attualeStorico ? ' <span class="hint-inline">(storico)</span>' : ''}</td>
-          <td>${escapeHtml(String(f.newQ))}</td>
-        </tr>`;
-        }
-        return `<tr><td colspan="5" style="font-family:monospace; font-size:11.5px;">${escapeHtml(JSON.stringify(r))}</td></tr>`;
-      }).join('');
+      bulkRenderDiff();
+      bulkCaricaCondBase();
       table.style.display = 'table';
       confirmBtn.disabled = false;
     }
