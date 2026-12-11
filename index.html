@@ -3422,6 +3422,13 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
     <li>Controlla la tabella e la <b>quadratura</b> (righe e copie devono tornare con il file).</li>
     <li>Premi <b>Conferma e invia a RPN</b>. Alla fine scarica il riepilogo se ti serve.</li>
   </ol>
+  <h5>B bis. Preparare il file per uno o più clienti — riquadro «Scarica cedola per cliente»</h5>
+  <ol>
+    <li>Scegli il <b>Giro Vendita</b> (tutte le sue cedole) <i>oppure</i> una <b>Cedola Extra</b>.</li>
+    <li>Aggiungi uno o più <b>clienti</b> cercandoli per codice o nome.</li>
+    <li>Premi <b>⬇️ Scarica Excel</b>: una riga per titolo e per cliente, con codice cliente, <b>sconto base</b> e <b>pagamento base</b>.</li>
+    <li>Compila <b>Copie</b> (e, se servono, sconto/pagamento occasionale) e ricarica il file al punto B.</li>
+  </ol>
   <h5>C. Controllare cosa è stato prenotato — scheda «Verifica prenotazioni inserite»</h5>
   <ol>
     <li>Scegli giro o cedola e, se vuoi, la libreria o il titolo.</li>
@@ -3607,6 +3614,40 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
           <button class="btn-secondary btn-sm" id="prev-page">← Pagina precedente</button>
           <span id="page-indicator">Pagina 1 di 1</span>
           <button class="btn-secondary btn-sm" id="next-page">Pagina successiva →</button>
+        </div>
+      </div>
+
+      <!-- SEZIONE 3 — Scarica cedola per cliente (Excel con sconto base, da ricaricare in Sezione 1).
+           Visibile solo a CCLI_UTENTI finché Alberto non la apre ad altri. -->
+      <div class="card compact" id="ccli-card" style="display:none;">
+        <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <h3 style="margin:0;">📥 Scarica cedola per cliente</h3>
+          <button type="button" class="btn-secondary btn-sm" id="ccli-reset-btn" style="flex:none;">↺ Reset</button>
+        </div>
+        <p class="hint-inline" style="margin-bottom:10px;">
+          Scegli un Giro (tutte le sue cedole) o una Cedola extra e uno o più clienti: l'Excel ha una riga per ogni titolo e per ogni cliente,
+          con <b>codice cliente</b>, <b>sconto base</b> e <b>pagamento base</b> di anagrafica. Compila <b>Copie</b> (ed eventualmente sconto/pagamento occasionale)
+          e ricaricalo così com'è in <b>Carica tante prenotazioni insieme</b>.
+        </p>
+        <div class="row" style="align-items:flex-end;">
+          <div class="field field-sm">
+            <label>Giro Vendita</label>
+            <select id="ccli-giro"><option value="">Seleziona un Giro...</option></select>
+          </div>
+          <div class="field field-sm">
+            <label>oppure Cedola Extra</label>
+            <select id="ccli-extra"><option value="">Nessuna</option></select>
+          </div>
+          <div class="field field-sm" style="position:relative; flex:2;">
+            <label>Clienti <span class="hint-inline">(codice o nome; puoi sceglierne più di uno)</span></label>
+            <input type="text" id="ccli-cliente-search" placeholder="Scrivi codice o nome della libreria..." autocomplete="off" />
+            <div id="ccli-cliente-dropdown" class="dropdown-results"></div>
+          </div>
+        </div>
+        <div id="ccli-clienti" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;"></div>
+        <div class="row" style="align-items:center; margin-top:10px;">
+          <button type="button" class="btn-primary btn-sm" id="ccli-scarica-btn" style="flex:none;">⬇️ Scarica Excel</button>
+          <span class="hint-inline" id="ccli-stato" style="margin:0;"></span>
         </div>
       </div>
 
@@ -4837,6 +4878,7 @@ function showApp(user){
   { const meta = user.user_metadata || {}; const nome = String(meta.nome || meta.name || '').trim();
     document.getElementById('bu-user-short').textContent = nome ? nome.split(/\s+/)[0] : String(user.email || 'Account').split('@')[0]; }
   currentUser = user;
+  { const cc = document.getElementById('ccli-card'); if (cc) cc.style.display = ccliVisibile() ? '' : 'none'; }
   isAdmin = user.user_metadata?.role === 'admin';
   isAgente = user.user_metadata?.role === 'agente';
   // "Vedi come" del PDE Hub (?pde_simula=agenti, solo gestori): interfaccia da agente, dati dell'account vero
@@ -5084,6 +5126,20 @@ function initApp(){
   document.getElementById('libreria-gruppo').addEventListener('change', (e) => insSetGruppo(e.target.value));
   document.getElementById('gruppo-clear').addEventListener('click', clearGruppo);
   document.getElementById('manual-verifica-btn').addEventListener('click', () => insApriVerifica());
+  // Sezione 3 — Scarica cedola per cliente
+  document.getElementById('ccli-giro').addEventListener('change', (e) => { if (e.target.value) document.getElementById('ccli-extra').value = ''; });
+  document.getElementById('ccli-extra').addEventListener('change', (e) => { if (e.target.value) document.getElementById('ccli-giro').value = ''; });
+  document.getElementById('ccli-cliente-search').addEventListener('input', debounce(ccliCercaCliente, 350));
+  document.getElementById('ccli-cliente-dropdown').addEventListener('click', (e) => {
+    const it = e.target.closest('[data-ccli-i]'); if (it) ccliAggiungiCliente(Number(it.dataset.ccliI));
+  });
+  document.getElementById('ccli-clienti').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ccli-togli]'); if (!b) return;
+    ccli.clienti.splice(Number(b.dataset.ccliTogli), 1); ccliRenderClienti();
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('#ccli-cliente-dropdown, #ccli-cliente-search')) document.getElementById('ccli-cliente-dropdown').classList.remove('show'); });
+  document.getElementById('ccli-scarica-btn').addEventListener('click', ccliScarica);
+  document.getElementById('ccli-reset-btn').addEventListener('click', ccliReset);
   document.getElementById('verifica-gruppo-input').addEventListener('focus', () => { insCaricaGruppi().catch(() => {}); });
   document.getElementById('verifica-gruppo-input').addEventListener('input', (e) => { document.getElementById('verifica-gruppo-clear').style.display = e.target.value ? 'inline' : 'none'; });
   document.getElementById('verifica-gruppo-clear').addEventListener('click', () => { document.getElementById('verifica-gruppo-input').value = ''; document.getElementById('verifica-gruppo-clear').style.display = 'none'; });
@@ -14545,6 +14601,7 @@ function renderGiroSelect(){
   const lista = state.insertStoricoMode ? (state.giroStoricoList || []) : (state.giroList || []);
   sel.innerHTML = '<option value="">Seleziona un Giro...</option>' +
     lista.map(g => `<option value="${g.id}">${escapeHtml(g.nome)}</option>`).join('');
+  ccliRiempiTendine();
 }
 
 // Attivato/disattivato dal checkbox "Includi anche Giri/cedole chiusi" nella
@@ -14607,6 +14664,7 @@ function renderCedolaExtraSelect(){
     sel.innerHTML = '<option value="">Nessuna</option>' +
       aperte.map(c => `<option value="${c.id}">${escapeHtml(c.nome)}</option>`).join('');
   }
+  ccliRiempiTendine();
 }
 
 function matchesEditoreFilter(cedola){
@@ -15107,6 +15165,234 @@ async function onLibreriaSearch(e){
 }
 
 let lastLibrerieMatches = [];
+
+/* =====================================================================
+   SCARICA CEDOLA PER CLIENTE (Sezione 3 di Inserisci prenotazioni)
+   Come l'export cedola-per-cliente di RPN: Giro (tutte le sue cedole) o
+   Cedola extra × uno o più clienti → Excel con una riga per titolo e per
+   cliente, codice cliente, sconto e pagamento base (SalesConditions via
+   ou-condizioni) e le colonne da compilare con le stesse intestazioni del
+   template di "Carica tante prenotazioni insieme" (si ricarica così com'è).
+   ===================================================================== */
+const CCLI_UTENTI = ['alberto.simola@pde.it', 'elisa.ferrario@pde.it', 'emidio.portelli@pde.it'];
+function ccliVisibile(){ return CCLI_UTENTI.includes(String(currentUser?.email || '').toLowerCase()); }
+const ccli = { clienti: [], matches: [], inCorso: false };
+
+function ccliRiempiTendine(){
+  const g = document.getElementById('ccli-giro'), x = document.getElementById('ccli-extra');
+  if (!g || !x) return;
+  const gv = g.value, xv = x.value;
+  g.innerHTML = '<option value="">Seleziona un Giro...</option>' +
+    (state.giroList || []).map(r => `<option value="${escapeHtml(String(r.id))}">${escapeHtml(r.nome)}</option>`).join('');
+  x.innerHTML = '<option value="">Nessuna</option>' +
+    (state.cedolaExtraList || []).map(c => `<option value="${escapeHtml(String(c.id))}">${escapeHtml(c.nome)}</option>`).join('');
+  g.value = gv; x.value = xv;
+}
+
+// Cedole scelte: tutte quelle del Giro, oppure la Cedola extra. Con l'etichetta per titolo e nome file.
+function ccliCedoleScelte(){
+  const gid = document.getElementById('ccli-giro').value;
+  const xid = document.getElementById('ccli-extra').value;
+  if (gid) {
+    const g = (state.giroList || []).find(r => String(r.id) === String(gid));
+    return g ? { etichetta: g.nome, cedole: g.cedolaSet.map(c => ({ id: c.id, nome: c.nome })) } : { etichetta: '', cedole: [] };
+  }
+  if (xid) {
+    const c = (state.cedolaExtraList || []).find(r => String(r.id) === String(xid));
+    return c ? { etichetta: c.nome, cedole: [{ id: c.id, nome: c.nome }] } : { etichetta: '', cedole: [] };
+  }
+  return { etichetta: '', cedole: [] };
+}
+
+async function ccliCercaCliente(e){
+  const q = e.target.value.trim();
+  const dd = document.getElementById('ccli-cliente-dropdown');
+  if (q.length < 2) { dd.classList.remove('show'); return; }
+  try {
+    const data = await rpnApiCall(`librerie?query=${encodeURIComponent(q)}`);
+    if (document.getElementById('ccli-cliente-search').value.trim() !== q) return; // testo cambiato nel frattempo
+    const raw = Array.isArray(data) ? data : (data.results || []);
+    ccli.matches = raw.map(r => ({ code: String(r.code || ''), name: r.name || '(senza nome)', city: r.city || '' })).filter(r => r.code).slice(0, 8);
+    dd.innerHTML = ccli.matches.length
+      ? ccli.matches.map((r, i) => `<div class="dropdown-item" data-ccli-i="${i}">${escapeHtml(r.name)}<br/><span class="sub">${escapeHtml(r.code)} · ${escapeHtml(r.city)}</span></div>`).join('')
+      : '<div class="dropdown-empty">Nessuna libreria trovata.</div>';
+    dd.classList.add('show');
+  } catch (err) {
+    showToast('Errore nella ricerca librerie: ' + err.message, true);
+  }
+}
+
+function ccliAggiungiCliente(i){
+  const r = ccli.matches[i];
+  if (!r) return;
+  if (!ccli.clienti.some(c => normCodCli(c.code) === normCodCli(r.code))) ccli.clienti.push(r);
+  document.getElementById('ccli-cliente-search').value = '';
+  document.getElementById('ccli-cliente-dropdown').classList.remove('show');
+  ccliRenderClienti();
+  document.getElementById('ccli-cliente-search').focus();
+}
+
+function ccliRenderClienti(){
+  document.getElementById('ccli-clienti').innerHTML = ccli.clienti.map((c, i) =>
+    `<span style="display:inline-flex; align-items:center; gap:6px; padding:3px 6px 3px 10px; border:1px solid var(--border); border-radius:999px; background:var(--panel-alt, #f5f7fa); font-size:12px;">
+       <b>${escapeHtml(c.code)}</b> ${escapeHtml(c.name)}
+       <button type="button" data-ccli-togli="${i}" title="Togli" style="border:0; background:none; cursor:pointer; font-size:14px; line-height:1; padding:0 2px;">×</button>
+     </span>`).join('');
+}
+
+function ccliReset(){
+  ccli.clienti = []; ccli.matches = [];
+  document.getElementById('ccli-giro').value = '';
+  document.getElementById('ccli-extra').value = '';
+  document.getElementById('ccli-cliente-search').value = '';
+  document.getElementById('ccli-cliente-dropdown').classList.remove('show');
+  document.getElementById('ccli-stato').textContent = '';
+  ccliRenderClienti();
+}
+
+// Titoli delle cedole: RPN (titoli/{id}, quelli dell'account collegato) + titoli
+// manuali degli editori non ancora su RPN, come in "Cerca e inserisci prenotazione".
+async function ccliCaricaTitoli(cedole){
+  const perCedola = await mapWithConcurrency(cedole, 4, async (c) => {
+    const data = await rpnApiCall(`titoli/${c.id}`);
+    const raw = Array.isArray(data) ? data : (data.results || []);
+    return raw.map(t => ({
+      ean: String(t.ean || t.Ean || '').trim(),
+      titolo: t.titolo || t.Titolo || '',
+      autore: t.autore || t.Autore || '',
+      editore: t.editore || t.Editore || '',
+      prezzo: t.prezzo ?? t.Prezzo ?? null,
+      cedola: c.nome,
+    }));
+  });
+  const titoli = perCedola.flat();
+  try {
+    const { data, error } = await sb.rpc('get_titoli_manuali_per_cedole', { p_cedole: cedole.map(c => c.nome) });
+    if (error) throw new Error(error.message);
+    (data || []).forEach(t => titoli.push({ ean: String(t.ean || ''), titolo: t.titolo || '', autore: t.autore || '', editore: t.editore_nome || '', prezzo: t.prezzo ?? null, cedola: t.cedola_nome }));
+  } catch (e) {
+    console.warn('[BookUp] Scarica cedola per cliente: titoli manuali non caricati:', e.message);
+  }
+  const visti = new Set();
+  return titoli.filter(t => {
+    const k = `${t.ean}|${t.cedola}`;
+    if (!/^\d{13}$/.test(t.ean) || visti.has(k)) return false;
+    visti.add(k); return true;
+  });
+}
+
+// Condizioni base di un cliente per gli EAN dati, a blocchi di 100 (limite di ou-condizioni).
+async function ccliCondizioniCliente(code, eans){
+  const out = {};
+  for (let i = 0; i < eans.length; i += 100) {
+    Object.assign(out, await ouCondizioniCall(code, eans.slice(i, i + 100)));
+  }
+  return out;
+}
+
+async function ccliScarica(){
+  if (ccli.inCorso) return;
+  const { etichetta, cedole } = ccliCedoleScelte();
+  if (!cedole.length) { showToast('Scegli un Giro o una Cedola extra.', true); return; }
+  if (!ccli.clienti.length) { showToast('Scegli almeno un cliente.', true); return; }
+  const btn = document.getElementById('ccli-scarica-btn');
+  const stato = document.getElementById('ccli-stato');
+  ccli.inCorso = true; btn.disabled = true;
+  try {
+    stato.textContent = `Carico i titoli di ${cedole.length} cedol${cedole.length === 1 ? 'a' : 'e'}…`;
+    const titoli = await ccliCaricaTitoli(cedole);
+    if (!titoli.length) { showToast('Nessun titolo trovato nelle cedole scelte.', true); stato.textContent = ''; return; }
+    const eans = [...new Set(titoli.map(t => t.ean))];
+    const clienti = ccli.clienti.slice();
+    const cond = {}; const errori = [];
+    let fatti = 0;
+    stato.textContent = `Leggo le condizioni: 0 di ${clienti.length} clienti…`;
+    await mapWithConcurrency(clienti, 2, async (c) => {
+      try { cond[c.code] = await ccliCondizioniCliente(c.code, eans); }
+      catch (e) { cond[c.code] = {}; errori.push(`${c.code}: ${e.message}`); }
+      fatti++;
+      stato.textContent = `Leggo le condizioni: ${fatti} di ${clienti.length} clienti…`;
+    });
+    stato.textContent = 'Preparo l\'Excel…';
+    await ccliScriviExcel(etichetta, titoli, clienti, cond);
+    const senza = clienti.reduce((n, c) => n + titoli.filter(t => !cond[c.code][t.ean]).length, 0);
+    stato.textContent = `Scaricato: ${titoli.length} titoli × ${clienti.length} client${clienti.length === 1 ? 'e' : 'i'} = ${titoli.length * clienti.length} righe` +
+      (senza ? ` · ${senza} righe senza condizioni (n.d.)` : '');
+    if (errori.length) showToast('Condizioni non disponibili per ' + errori.join('; '), true);
+  } catch (e) {
+    stato.textContent = '';
+    showToast('Errore: ' + e.message, true);
+  } finally {
+    ccli.inCorso = false; btn.disabled = false;
+  }
+}
+
+async function ccliScriviExcel(etichetta, titoli, clienti, cond){
+  let conStili = true;
+  try { await gvCaricaXlsxStyle(); } catch (_e) { conStili = false; }
+  const pulisci = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+  const pag = (v) => v == null || v === '' ? null : (/^\d+$/.test(String(v)) ? parseInt(v, 10) : String(v));
+  // Intestazioni Copie / Sconto occasionale / Pag(occ) / Codice cliente / N° cedola / EAN:
+  // le stesse di SIMPLE_HEADERS, riconosciute da "Carica tante prenotazioni insieme".
+  // "Ragione sociale" (non "Cliente") e "Sconto base %" / "Pag. base (gg)" non vengono
+  // scambiate per codice cliente o sconto/pagamento occasionale.
+  const head = ['Codice cliente', 'Ragione sociale', 'N° cedola', 'EAN', 'Titolo', 'Autore', 'Editore', '€', 'Sconto base %', 'Pag. base (gg)', 'Copie', 'Sconto occasionale', 'Pag(occ)'];
+  const NC = head.length, C_BASE = 8, C_COMPILA = 10;
+  const aoa = [
+    [`${etichetta} — ${clienti.length === 1 ? clienti[0].code + ' ' + clienti[0].name : clienti.length + ' clienti'}`],
+    ['Compila Copie (ed eventualmente Sconto occasionale e Pag(occ)) e ricarica il file in Inserisci e verifica novità → Carica tante prenotazioni insieme. Sconto e pagamento base sono di anagrafica, solo da leggere.'],
+    head,
+  ];
+  clienti.forEach(c => {
+    const cc = cond[c.code] || {};
+    titoli.forEach(t => {
+      const k = cc[t.ean];
+      aoa.push([String(c.code), pulisci(c.name), t.cedola, t.ean, pulisci(t.titolo), pulisci(t.autore), pulisci(t.editore),
+        t.prezzo == null || t.prezzo === '' || isNaN(Number(t.prezzo)) ? null : Number(t.prezzo),
+        k && k.sconto != null ? Number(k.sconto) : 'n.d.', k ? pag(k.pagamento) : 'n.d.', null, null, null]);
+    });
+  });
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [10, 24, 12, 14, 30, 18, 16, 7, 8, 8, 6, 9, 7].map(w => ({ wch: w }));
+  ws['!margins'] = { left: 0.25, right: 0.25, top: 0.35, bottom: 0.45, header: 0.15, footer: 0.2 };
+  ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: NC - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: NC - 1 } }];
+  const ultima = aoa.length - 1;
+  ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 2, c: 0 }, e: { r: ultima, c: NC - 1 } }) };
+  for (let r = 3; r <= ultima; r++) {
+    [0, 3].forEach(c => { const x = ws[XLSX.utils.encode_cell({ r, c })]; if (x) { x.t = 's'; x.v = String(x.v); x.z = '@'; } });
+    const pr = ws[XLSX.utils.encode_cell({ r, c: 7 })]; if (pr && pr.t === 'n') pr.z = '#,##0.00 "€"';
+  }
+  if (conStili) {
+    const bordo = { style: 'thin', color: { rgb: 'C9D3DF' } };
+    const border = { top: bordo, bottom: bordo, left: bordo, right: bordo };
+    ws['A1'].s = { font: { bold: true, sz: 14, color: { rgb: '0B2A6B' } }, alignment: { vertical: 'center' } };
+    ws['A2'].s = { font: { italic: true, sz: 9, color: { rgb: '5B6779' } }, alignment: { vertical: 'center', wrapText: true } };
+    head.forEach((_h, c) => {
+      ws[XLSX.utils.encode_cell({ r: 2, c })].s = { font: { bold: true, color: { rgb: 'FFFFFF' } },
+        fill: { fgColor: { rgb: c >= C_COMPILA ? 'C8102E' : c >= C_BASE ? '2F6B3A' : '0B2A6B' } },
+        alignment: { horizontal: 'center', vertical: 'center', wrapText: true }, border };
+    });
+    let prevCli = null, fascia = false;
+    for (let r = 3; r <= ultima; r++) {
+      const cli = aoa[r][0];
+      if (cli !== prevCli) { fascia = !fascia; prevCli = cli; } // un colore di fondo per cliente
+      for (let c = 0; c < NC; c++) {
+        const ref = XLSX.utils.encode_cell({ r, c });
+        if (!ws[ref]) ws[ref] = { t: 's', v: '' };
+        ws[ref].s = { border, alignment: { vertical: 'top', wrapText: c === 1 || c === 4 || c === 5, horizontal: c >= 7 ? 'center' : 'left' },
+          font: { sz: 9, bold: c === 0 || c >= C_COMPILA || c === C_BASE },
+          ...(c >= C_COMPILA ? { fill: { fgColor: { rgb: 'FFF7D6' } } } : c >= C_BASE ? { fill: { fgColor: { rgb: 'E8F3EA' } } } : (fascia ? { fill: { fgColor: { rgb: 'F4F7FB' } } } : {})) };
+      }
+    }
+    ws['!rows'] = [{ hpt: 24 }, { hpt: 28 }, { hpt: 30 }];
+  }
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Cedola per cliente');
+  wb.Workbook = { Names: [{ Name: '_xlnm.Print_Titles', Sheet: 0, Ref: "'Cedola per cliente'!$1:$3" }] };
+  const slug = (x) => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  const parteCli = clienti.length <= 3 ? clienti.map(c => c.code).join('_') : `${clienti.length}_clienti`;
+  await gvScriviXlsxStampa(wb, `Cedola_${slug(etichetta).slice(0, 40)}_${parteCli}.xlsx`);
+}
 
 async function selectLibreria(index){
   const r = lastLibrerieMatches[index];
