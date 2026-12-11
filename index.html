@@ -4078,7 +4078,7 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
         <div id="rif-massivo-preview" style="display:none; margin-top:16px; border-top:1px solid var(--border); padding-top:14px;">
           <h4 style="margin:0 0 8px;">Anteprima ordini rilevati nel file</h4>
           <table id="rif-massivo-preview-table" style="font-size:0.78em;">
-            <thead><tr><th>Cliente</th><th>Tipo ordine</th><th>Rif. cliente</th><th>Titoli</th><th>Copie</th><th>Destinazione</th></tr></thead>
+            <thead><tr><th>Cliente</th><th>Tipo ordine</th><th>Rif. cliente</th><th>Titoli</th><th>Copie</th><th title="Prezzo di copertina × copie, senza sconti">Valore</th><th>Destinazione</th></tr></thead>
             <tbody id="rif-massivo-preview-body"></tbody>
           </table>
           <p class="hint-inline" id="rif-massivo-preview-errors" style="color:var(--danger); font-weight:600; white-space:pre-line; margin-top:8px;"></p>
@@ -10853,7 +10853,7 @@ function rifMassivoRenderRighe(rowErrors){
   const copie = valide.reduce((t, r) => t + (parseInt(r[4], 10) || 0), 0);
   const info = (ean) => rifMassivoTitleCache[ean];
   const disp = (ean) => { const x = info(ean); if (x === undefined) return '<span class="hint-inline">…</span>'; if (!x || x.availability == null) return '<span class="hint-inline">n.d.</span>'; const n = Number(x.availability); return `<span class="${n > 0 ? 'meli-avail-ok' : 'meli-avail-zero'}">${escapeHtml(String(x.availability))}</span>`; };
-  box.innerHTML = `<h4 style="margin:0 0 6px;" id="rif-massivo-righe-tot">Righe da inviare: ${valide.length} righe · ${copie} copie${rifMassivoRighe.length > valide.length ? ` <span style="color:var(--danger); font-weight:600;">· ${rifMassivoRighe.length - valide.length} con errori (non inviate)</span>` : ''}</h4>
+  box.innerHTML = `<h4 style="margin:0 0 6px;" id="rif-massivo-righe-tot">Righe da inviare: ${valide.length} righe · ${copie} copie · valore ${rifMassivoValoreTxt(valide.map(r => ({ ean: String(r[3] ?? '').replace(/\D/g, ''), copie: r[4] })))}${rifMassivoRighe.length > valide.length ? ` <span style="color:var(--danger); font-weight:600;">· ${rifMassivoRighe.length - valide.length} con errori (non inviate)</span>` : ''}</h4>
     <div class="ins-bulk" style="margin:0 0 8px;">
       <span class="ins-bulk-lbl"><b>Su tutte le righe</b> · Copie</span>
       <input type="number" min="1" id="rif-mt-copie" style="width:70px;" />
@@ -10914,7 +10914,8 @@ function rifMassivoAggiornaDopoModifica(ridisegna){
     const valide = rifMassivoRighe.filter((_r, j) => !motivo.has(j + rifMassivoPrimaRiga));
     const copie = valide.reduce((t, r) => t + (parseInt(r[4], 10) || 0), 0);
     const h = document.getElementById('rif-massivo-righe-tot');
-    if (h) h.firstChild.textContent = `Righe da inviare: ${valide.length} righe · ${copie} copie`;
+    if (h) h.firstChild.textContent = `Righe da inviare: ${valide.length} righe · ${copie} copie · valore ${rifMassivoValoreTxt(valide.map(r => ({ ean: String(r[3] ?? '').replace(/\D/g, ''), copie: r[4] })))}`;
+    renderRifMassivoValori();
   }
   _rifMassivoErrKey = key;
 }
@@ -10953,9 +10954,20 @@ async function rifMassivoCaricaInfoTitoli(){
   await mapWithConcurrency(eans, 6, async (ean) => {
     rifMassivoTitleCache[ean] = (await lookupTitleInfo(ean).catch(() => null)) || null;
   });
-  if (run === _rifMassivoInfoRun && rifMassivoRighe.length) rifMassivoRenderRighe(rifMassivoRaggruppa(rifMassivoRighe, rifMassivoPrimaRiga).rowErrors);
+  if (run === _rifMassivoInfoRun && rifMassivoRighe.length) { rifMassivoRenderRighe(rifMassivoRaggruppa(rifMassivoRighe, rifMassivoPrimaRiga).rowErrors); renderRifMassivoValori(); }
 }
 
+// Valore a prezzo di copertina delle righe (prezzo da Messaggerie, man mano che arriva)
+function rifMassivoValoreTxt(righe){
+  const v = rifValoreRighe(righe.map(({ ean, copie }) => ({ prezzo: (rifMassivoTitleCache[ean] || {}).price, copie })));
+  const attesa = righe.some(({ ean }) => rifMassivoTitleCache[ean] === undefined);
+  return `${fmtEuro(v.valore)}${attesa ? ' (prezzi in arrivo…)' : v.senzaPrezzo ? ` (${v.senzaPrezzo} senza prezzo)` : ''}`;
+}
+// ridisegna solo la tabella degli ordini (es. quando arrivano i prezzi)
+function renderRifMassivoValori(){
+  if (!rifMassivoRighe.length) return;
+  renderRifMassivoPreview(rifMassivoErroriLettura, true);
+}
 function renderRifMassivoPreview(rowErrors, senzaScroll){
   const previewEl = document.getElementById('rif-massivo-preview');
   const tbody = document.getElementById('rif-massivo-preview-body');
@@ -10971,6 +10983,7 @@ function renderRifMassivoPreview(rowErrors, senzaScroll){
       <td>${escapeHtml(g.orderReference || '—')}</td>
       <td>${g.items.length}</td>
       <td>${copie}</td>
+      <td style="white-space:nowrap;">${rifMassivoValoreTxt(g.items.map(r => ({ ean: r.ean, copie: r.quantity })))}</td>
       <td>${escapeHtml(destLabel)}</td>
     `;
     tbody.appendChild(tr);
@@ -11356,9 +11369,21 @@ function rifAggiornaTotale(){
   const righe = state.rifCart || [];
   const copie = righe.reduce((t, r) => t + (Number(r.quantity) || 0), 0);
   const titoli = new Set(righe.map(r => r.ean)).size;
+  const v = rifValoreRighe(righe.map(r => ({ prezzo: r.price, copie: r.quantity })));
   el.style.display = righe.length ? '' : 'none';
-  el.innerHTML = `<span>📚 <b>${titoli}</b> titol${titoli === 1 ? 'o' : 'i'}${righe.length !== titoli ? ` · ${righe.length} righe` : ''}</span><span class="rif-cart-totale-copie">Totale ordine: <b>${copie}</b> cop${copie === 1 ? 'ia' : 'ie'}</span>`;
+  el.innerHTML = `<span>📚 <b>${titoli}</b> titol${titoli === 1 ? 'o' : 'i'}${righe.length !== titoli ? ` · ${righe.length} righe` : ''}</span><span class="rif-cart-totale-copie">Totale ordine: <b>${copie}</b> cop${copie === 1 ? 'ia' : 'ie'}</span><span class="rif-cart-totale-copie" title="Prezzo di copertina × copie, senza sconti">Valore: <b>${fmtEuro(v.valore)}</b>${v.senzaPrezzo ? ` <span class="hint-inline">(${v.senzaPrezzo === 1 ? '1 riga' : v.senzaPrezzo + ' righe'} senza prezzo esclus${v.senzaPrezzo === 1 ? 'a' : 'e'})</span>` : ''}</span>`;
 }
+// Valore a prezzo di copertina (prezzo × copie, senza sconti) e righe senza prezzo
+function rifValoreRighe(righe){
+  let valore = 0, senzaPrezzo = 0;
+  righe.forEach(({ prezzo, copie }) => {
+    const p = Number(prezzo), c = Number(copie) || 0;
+    if (prezzo == null || prezzo === '' || !Number.isFinite(p) || p <= 0) { if (c > 0) senzaPrezzo++; return; }
+    valore += p * c;
+  });
+  return { valore, senzaPrezzo };
+}
+function fmtEuro(n){ return (Number(n) || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' }); }
 
 function renderRifCart(){
   const tbody = document.getElementById('rif-cart-body');
