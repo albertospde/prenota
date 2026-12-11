@@ -4850,7 +4850,9 @@ function showApp(user){
     b.textContent = '👁 Stai vedendo BookUp come un agente (Vedi come del PDE Hub): sezioni e pulsanti da agente, dati del tuo account.';
     document.getElementById('app').prepend(b);
   }
-  buApplicaSezioniAgente(simulaAgente ? { app_metadata: {} } : user);
+  // in simulazione le sezioni in più sono quelle della base Agente (Gestione utenti → Categorie e basi del PDE Hub),
+  // lette dal kit pde-accesso: l'account vero è un gestore e non ha bookup_sezioni
+  buApplicaSezioniAgente(simulaAgente ? { app_metadata: { bookup_sezioni: buSezioniDaKit() } } : user);
   initApp();
   goHome();
   // Le sezioni abilitate (app_metadata.bookup_sezioni) si rileggono dal server: quelle nel
@@ -4863,6 +4865,17 @@ function showApp(user){
     if ([...agenteSezioniExtra].sort().join(',') !== prima) showToast('Sezioni abilitate aggiornate.');
   }).catch(() => {});
 }
+// Sezioni riservate che il kit del PDE Hub concede (basi delle categorie + spunte della scheda); [] finché il profilo non c'è
+function buSezioniDaKit(){
+  const A = window.PDE_ACCESSO;
+  // indirizzo fisso di BookUp (come nelle regole del kit), non quello della pagina: vale anche in anteprima o da un'altra copia
+  const BOOKUP = 'https://albertospde.github.io/prenota/';
+  return A && A.profilo && typeof A.puoVoce === 'function' ? AGENTE_BLOCKED_SECTIONS.filter(s => A.puoVoce(BOOKUP + '#' + s, A.profilo)) : [];
+}
+// il kit finisce di leggere basi e profilo dopo l'avvio: in simulazione si riapplicano le sezioni appena arrivano
+document.addEventListener('pde-accesso', () => {
+  if (document.body.classList.contains('bu-simula-agente')) buApplicaSezioniAgente({ app_metadata: { bookup_sezioni: buSezioniDaKit() } });
+});
 function buApplicaSezioniAgente(user){
   const extra = user && user.app_metadata && user.app_metadata.bookup_sezioni;
   agenteSezioniExtra = new Set(Array.isArray(extra) ? extra : []);
