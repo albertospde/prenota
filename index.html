@@ -741,6 +741,14 @@
   .rif-cart-totale{ display:flex; justify-content:flex-end; align-items:center; gap:18px; flex-wrap:wrap; margin:10px 0 2px; padding:10px 14px; border-radius:12px;
     background:color-mix(in srgb, #e0761b 10%, var(--card)); border:1px solid color-mix(in srgb, #e0761b 35%, var(--border)); font-size:14px; }
   .rif-cart-totale-copie{ font-size:17px; color:#b45309; }
+  /* Campi dentro le tabelle delle anteprime (copie, sconto, pagamento): compatti e
+     leggibili a ogni risoluzione — lo stile generale (padding 14px, 17px) in 50-60px
+     lasciava spazio a una cifra sola e il valore spariva dietro le frecce. */
+  input.bu-inp-mini, select.bu-inp-mini{ width:76px !important; min-width:76px; padding:4px 8px !important; font-size:14px !important;
+    height:32px; line-height:1.2; text-align:right; box-sizing:border-box; }
+  select.bu-inp-mini{ width:96px !important; min-width:96px; text-align:left; padding-right:4px !important; }
+  input.bu-inp-mini[type=number]{ -moz-appearance:textfield; }
+  input.bu-inp-mini[type=number]::-webkit-outer-spin-button, input.bu-inp-mini[type=number]::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
   .rif-cart-totale-copie b{ font-size:21px; }
   .meli-cover{ width:26px; height:36px; object-fit:cover; border-radius:3px; display:block; background:var(--panel-alt,#eef1f4); cursor:zoom-in; }
   .meli-cover:hover{ filter:brightness(1.06); box-shadow:0 0 0 2px var(--blue,#00b4e8); }
@@ -3471,15 +3479,15 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
           <p class="hint-inline" id="bulk-summary-text"></p>
           <div class="ins-bulk" id="bulk-modifica-tutte" style="display:none; margin:8px 0;">
             <span class="ins-bulk-lbl"><b>Su tutte le righe</b> · Copie</span>
-            <input type="number" min="1" id="bulk-mt-copie" style="width:70px;" />
+            <input type="number" min="1" id="bulk-mt-copie" class="bu-inp-mini" />
             <button type="button" class="btn-secondary btn-sm" id="bulk-mt-copie-btn">Applica</button>
             <span class="ins-bulk-sep"></span>
             <span class="ins-bulk-lbl">Sovrasconto %</span>
-            <input type="number" min="0" max="20" step="0.01" id="bulk-mt-sc" style="width:70px;" />
+            <input type="number" min="0" max="20" step="0.01" id="bulk-mt-sc" class="bu-inp-mini" />
             <button type="button" class="btn-secondary btn-sm" id="bulk-mt-sc-btn">Applica</button>
             <span class="ins-bulk-sep"></span>
             <span class="ins-bulk-lbl">Pagamento</span>
-            <select id="bulk-mt-pag"></select>
+            <select id="bulk-mt-pag" class="bu-inp-mini"></select>
             <button type="button" class="btn-secondary btn-sm" id="bulk-mt-pag-btn">Applica</button>
           </div>
           <p class="hint-inline" id="bulk-totali-live" style="display:none; margin:4px 0 8px; font-weight:600;"></p>
@@ -10163,9 +10171,9 @@ function rifElencoRender(){
         <label>Filtra l'elenco <span class="hint-inline">(collana, autore, editore, titolo: per una collana cerca l'editore e scrivila qui)</span></label>
         <input type="text" id="rif-elenco-filtro" value="${escapeHtml(rifElenco.filtro)}" autocomplete="off" placeholder="es. il nome della collana" />
       </div>
-      <div class="field field-sm" style="flex:none;"><label>Copie per ciascuno</label><input type="number" min="1" value="1" id="rif-elenco-copie" style="width:80px;" /></div>
-      <div class="field field-sm" style="flex:none;"><label>Sc.Occ <span class="hint-inline">(facolt.)</span></label><input type="number" min="0" max="100" id="rif-elenco-sc" style="width:80px;" /></div>
-      <div class="field field-sm" style="flex:none;"><label>Pag.Occ <span class="hint-inline">(facolt.)</span></label><input type="text" list="meli-pagocc-list" id="rif-elenco-pag" style="width:80px;" /></div>
+      <div class="field field-sm" style="flex:none;"><label>Copie per ciascuno</label><input type="number" min="1" value="1" id="rif-elenco-copie" class="bu-inp-mini" /></div>
+      <div class="field field-sm" style="flex:none;"><label>Sc.Occ <span class="hint-inline">(facolt.)</span></label><input type="number" min="0" max="100" id="rif-elenco-sc" class="bu-inp-mini" /></div>
+      <div class="field field-sm" style="flex:none;"><label>Pag.Occ <span class="hint-inline">(facolt.)</span></label><input type="text" list="meli-pagocc-list" id="rif-elenco-pag" class="bu-inp-mini" /></div>
       <button type="button" class="btn-primary btn-sm" id="rif-elenco-aggiungi" ${rifElenco.sel.size ? '' : 'disabled'}>🛒 Metti nel carrello i ${rifElenco.sel.size} selezionati</button>
     </div>
     <div style="max-height:380px; overflow:auto;">
@@ -10856,15 +10864,15 @@ function rifMassivoRenderRighe(rowErrors){
   box.innerHTML = `<h4 style="margin:0 0 6px;" id="rif-massivo-righe-tot">Righe da inviare: ${valide.length} righe · ${copie} copie · valore ${rifMassivoValoreTxt(valide.map(r => ({ ean: String(r[3] ?? '').replace(/\D/g, ''), copie: r[4] })))}${rifMassivoRighe.length > valide.length ? ` <span style="color:var(--danger); font-weight:600;">· ${rifMassivoRighe.length - valide.length} con errori (non inviate)</span>` : ''}</h4>
     <div class="ins-bulk" style="margin:0 0 8px;">
       <span class="ins-bulk-lbl"><b>Su tutte le righe</b> · Copie</span>
-      <input type="number" min="1" id="rif-mt-copie" style="width:70px;" />
+      <input type="number" min="1" id="rif-mt-copie" class="bu-inp-mini" />
       <button type="button" class="btn-secondary btn-sm" onclick="rifMassivoApplicaTutte(4, 'rif-mt-copie')">Applica</button>
       <span class="ins-bulk-sep"></span>
       <span class="ins-bulk-lbl">Sc.Occ</span>
-      <input type="number" min="0" max="100" id="rif-mt-sc" style="width:70px;" />
+      <input type="number" min="0" max="100" id="rif-mt-sc" class="bu-inp-mini" />
       <button type="button" class="btn-secondary btn-sm" onclick="rifMassivoApplicaTutte(5, 'rif-mt-sc')">Applica</button>
       <span class="ins-bulk-sep"></span>
       <span class="ins-bulk-lbl">Pag.Occ</span>
-      <input type="text" list="meli-pagocc-list" id="rif-mt-pag" style="width:70px;" />
+      <input type="text" list="meli-pagocc-list" id="rif-mt-pag" class="bu-inp-mini" />
       <button type="button" class="btn-secondary btn-sm" onclick="rifMassivoApplicaTutte(6, 'rif-mt-pag')">Applica</button>
     </div>
     <div style="max-height:420px; overflow:auto;"><table style="font-size:0.78em; width:100%;"><thead><tr><th>#</th><th>Cliente</th><th>Tipo</th><th>EAN</th><th>Titolo</th><th>Editore</th><th style="text-align:right;">Copie</th><th style="text-align:right;">Disp.</th><th>Sc.Occ</th><th>Pag.Occ</th><th title="Sconto e pagamento di anagrafica del cliente per il titolo (Messaggerie)">Cond. base</th><th>Rif.</th><th></th></tr></thead><tbody>
@@ -10876,9 +10884,9 @@ function rifMassivoRenderRighe(rowErrors){
         <td>${i + 1}</td><td class="ou-mono">${escapeHtml(String(r[0] ?? '').replace(/^0+/, ''))}</td><td>${escapeHtml(String(r[1] ?? ''))}</td>
         <td class="ou-mono">${escapeHtml(ean)}</td><td data-tit="${escapeHtml(ean)}">${x ? escapeHtml(x.title || '') : (x === null ? '<span class="hint-inline">non trovato</span>' : '<span class="hint-inline">…</span>')}${err ? `<br><b>${escapeHtml(err)}</b>` : ''}</td>
         <td data-ed="${escapeHtml(ean)}">${x ? escapeHtml(x.publisher || '') : ''}</td>
-        <td style="text-align:right;"><input type="number" min="1" value="${escapeHtml(String(r[4] ?? ''))}" style="width:58px; font-weight:700;" onchange="rifMassivoModifica(${i}, 4, this.value)" /></td><td style="text-align:right;" data-disp="${escapeHtml(ean)}">${disp(ean)}</td>
-        <td><input type="number" min="0" max="100" value="${escapeHtml(String(r[5] ?? ''))}" style="width:52px;" onchange="rifMassivoModifica(${i}, 5, this.value)" /></td>
-        <td><input type="text" list="meli-pagocc-list" value="${escapeHtml(String(r[6] ?? ''))}" style="width:58px;" onchange="rifMassivoModifica(${i}, 6, this.value)" /></td>
+        <td style="text-align:right;"><input type="number" min="1" class="bu-inp-mini" value="${escapeHtml(String(r[4] ?? ''))}" style="font-weight:700;" onchange="rifMassivoModifica(${i}, 4, this.value)" /></td><td style="text-align:right;" data-disp="${escapeHtml(ean)}">${disp(ean)}</td>
+        <td><input type="number" min="0" max="100" class="bu-inp-mini" value="${escapeHtml(String(r[5] ?? ''))}" onchange="rifMassivoModifica(${i}, 5, this.value)" /></td>
+        <td><input type="text" list="meli-pagocc-list" class="bu-inp-mini" value="${escapeHtml(String(r[6] ?? ''))}" onchange="rifMassivoModifica(${i}, 6, this.value)" /></td>
         <td data-rif-cond="${i}" style="white-space:nowrap;">${bulkCondBaseTxt(String(r[0] ?? ''), ean)}</td>
         <td>${escapeHtml(String(r[7] ?? ''))}</td>
         <td><button type="button" class="ou-mini-btn danger" title="Elimina questa riga" onclick="rifMassivoEliminaRiga(${i})">🗑</button></td></tr>`;
@@ -17572,9 +17580,9 @@ function bulkRenderDiff(){
       <td>${escapeHtml(String(f.libreria))}</td>
       <td>${bulkCellaCedola(i, String(f.ean), String(f.cedola))}</td>
       <td data-attuale-idx="${i}"${r.attualeStorico ? ' title="Dallo storico GiroManager: RPN non ha risposto in tempo, può non essere aggiornato"' : ''}>${escapeHtml(String(f.oldQ))}${r.attualeStorico ? ' <span class="hint-inline">(storico)</span>' : ''}</td>
-      <td><input type="number" min="1" value="${escapeHtml(String(row.qta ?? f.newQ))}" style="width:64px;" onchange="bulkModificaRiga(${i}, 'qta', this.value)" /></td>
-      <td><input type="number" min="0" max="20" step="0.01" value="${escapeHtml(String(row.sovrasconto ?? ''))}" style="width:64px;" onchange="bulkModificaRiga(${i}, 'sovrasconto', this.value)" /></td>
-      <td><select onchange="bulkModificaRiga(${i}, 'dilazionePagamento', this.value)">${bulkPagOptionsHtml(row.dilazionePagamento)}</select></td>
+      <td><input type="number" min="1" class="bu-inp-mini" value="${escapeHtml(String(row.qta ?? f.newQ))}" style="font-weight:700;" onchange="bulkModificaRiga(${i}, 'qta', this.value)" /></td>
+      <td><input type="number" min="0" max="20" step="0.01" class="bu-inp-mini" value="${escapeHtml(String(row.sovrasconto ?? ''))}" onchange="bulkModificaRiga(${i}, 'sovrasconto', this.value)" /></td>
+      <td><select class="bu-inp-mini" onchange="bulkModificaRiga(${i}, 'dilazionePagamento', this.value)">${bulkPagOptionsHtml(row.dilazionePagamento)}</select></td>
       <td data-condbase-idx="${i}" style="white-space:nowrap;">${bulkCondBaseTxt(f.libreria, String(f.ean))}</td>
       <td><button type="button" class="ou-mini-btn danger" title="Togli questa riga: non viene inviata" onclick="bulkTogliRiga(${i})">🗑</button></td>
     </tr>`;
