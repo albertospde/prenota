@@ -745,6 +745,10 @@
   .cons-ddt-avviso{ margin:0 0 10px; padding:9px 13px; border-radius:10px; background:#fff7e6; border:1px solid #f3c97a; color:#8a4b00; font-size:14px; }
   html[data-theme="dark"] .cons-ddt-avviso{ background:rgba(245,158,11,.14); border-color:rgba(245,158,11,.45); color:#fcd34d; }
   .cons-ddt-num{ font-weight:800; color:#b45309; }
+  .cons-storici{ margin-top:16px; border:1px solid var(--border); border-radius:12px; padding:10px 14px; }
+  .cons-storici > summary{ cursor:pointer; font-weight:700; font-size:16px; }
+  .cons-storici-body{ margin-top:10px; overflow-x:auto; }
+  .cons-storici-body img{ display:block; width:100%; max-width:1366px; height:auto; margin:0 auto; border-radius:8px; background:#fff; }
   html[data-theme="dark"] .cons-ddt-num{ color:#fbbf24; }
   .cons-ddt-badge{ display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap;
     background:#fff1d6; color:#8a4b00; border:1px solid #f3c97a; }
@@ -4447,6 +4451,11 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
           </table>
         </div>
         <div id="consultazione-detail-empty" class="empty-state" style="display:none;"></div>
+        <!-- Consultazione storici: stesso riquadro Tableau della scheda prodotto Messaggerie (edge function meli-storici) -->
+        <details id="cons-storici" class="cons-storici" style="display:none;">
+          <summary>📈 Consultazione storici <span class="hint-inline">movimentato, % di resa, distribuzione per regione, canale e mese (da Messaggerie)</span></summary>
+          <div id="cons-storici-body" class="cons-storici-body"></div>
+        </details>
       </div>
 
     </div> <!-- /section-consultazione -->
@@ -7506,6 +7515,43 @@ function gvRenderTable(rows){
 // matchiamo sul token numerico esatto, non su un "contains" generico.
 // Copie in DDT in lavorazione (incomingQuantity di Messaggerie). Per l'elenco
 // risultati solo magazzini 11 e 21, come la disponibilità; nella scheda tutte le righe.
+// Consultazione storici (solo Alberto, Elisa, Emidio): immagine Tableau di Messaggerie
+// per l'EAN, caricata quando si apre il riquadro (ci vogliono alcuni secondi).
+const consStorici = { ean: null, caricato: null, url: null };
+document.addEventListener('toggle', (e) => { if (e.target && e.target.id === 'cons-storici' && e.target.open) consStoriciCarica(); }, true);
+function consStoriciPrepara(ean){
+  const box = document.getElementById('cons-storici');
+  if (!box) return;
+  const ok = typeof ccliVisibile === 'function' && ccliVisibile();
+  box.style.display = ok ? '' : 'none';
+  if (!ok) return;
+  consStorici.ean = ean;
+  if (consStorici.caricato !== ean) {
+    document.getElementById('cons-storici-body').innerHTML = '';
+    if (box.open) consStoriciCarica();
+  }
+}
+async function consStoriciCarica(){
+  const ean = consStorici.ean;
+  const body = document.getElementById('cons-storici-body');
+  if (!ean || consStorici.caricato === ean) return;
+  consStorici.caricato = ean;
+  body.innerHTML = '⏳ Carico gli storici da Messaggerie… (qualche secondo)';
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/meli-storici`, { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ean }) });
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || `errore ${r.status}`); }
+    const blob = await r.blob();
+    if (consStorici.ean !== ean) return; // nel frattempo è stato aperto un altro titolo
+    if (consStorici.url) URL.revokeObjectURL(consStorici.url);
+    consStorici.url = URL.createObjectURL(blob);
+    body.innerHTML = `<img src="${consStorici.url}" alt="Consultazione storici ${escapeHtml(ean)}" />
+      <div class="hint-inline" style="margin-top:6px;">Immagine di Messaggerie (Tableau), utenza di Rete. <a href="${consStorici.url}" download="storici_${escapeHtml(ean)}.png">⬇️ Scarica immagine</a></div>`;
+  } catch (e) {
+    if (consStorici.ean === ean) consStorici.caricato = null;
+    body.innerHTML = `<span style="color:var(--danger);">Storici non disponibili: ${escapeHtml(e.message)}</span> <button type="button" class="btn-secondary btn-sm" onclick="consStoriciCarica()">Riprova</button>`;
+  }
+}
 function ddtInLavorazioneFromRows(rows, solo11e21 = true){
   return (rows || []).reduce((sum, r) => {
     const codice = String(r.warehouse || '').match(/\d+/);
@@ -7732,6 +7778,7 @@ async function loadConsultazioneDetail(ean, titleHint){
   emptyEl.style.display = 'none';
   const ddtEl = document.getElementById('consultazione-detail-ddt');
   ddtEl.style.display = 'none';
+  consStoriciPrepara(ean);
 
   try {
     const data = await rpnApiCall(`titoli-detail?ean=${encodeURIComponent(ean)}`);
