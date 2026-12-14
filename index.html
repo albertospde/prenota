@@ -741,6 +741,14 @@
   .rif-cart-totale{ display:flex; justify-content:flex-end; align-items:center; gap:18px; flex-wrap:wrap; margin:10px 0 2px; padding:10px 14px; border-radius:12px;
     background:color-mix(in srgb, #e0761b 10%, var(--card)); border:1px solid color-mix(in srgb, #e0761b 35%, var(--border)); font-size:14px; }
   .rif-cart-totale-copie{ font-size:17px; color:#b45309; }
+  /* Consultazione titoli: DDT in lavorazione */
+  .cons-ddt-avviso{ margin:0 0 10px; padding:9px 13px; border-radius:10px; background:#fff7e6; border:1px solid #f3c97a; color:#8a4b00; font-size:14px; }
+  html[data-theme="dark"] .cons-ddt-avviso{ background:rgba(245,158,11,.14); border-color:rgba(245,158,11,.45); color:#fcd34d; }
+  .cons-ddt-num{ font-weight:800; color:#b45309; }
+  html[data-theme="dark"] .cons-ddt-num{ color:#fbbf24; }
+  .cons-ddt-badge{ display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap;
+    background:#fff1d6; color:#8a4b00; border:1px solid #f3c97a; }
+  html[data-theme="dark"] .cons-ddt-badge{ background:rgba(245,158,11,.16); color:#fcd34d; border-color:rgba(245,158,11,.45); }
   /* Campi dentro le tabelle delle anteprime (copie, sconto, pagamento): compatti e
      leggibili a ogni risoluzione — lo stile generale (padding 14px, 17px) in 50-60px
      lasciava spazio a una cifra sola e il valore spariva dietro le frecce. */
@@ -4425,11 +4433,13 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
         </div>
         <div id="consultazione-detail-anagrafica" class="detail-grid"></div>
         <h3 style="margin-top:18px;">Disponibilità</h3>
+        <div id="consultazione-detail-ddt" class="cons-ddt-avviso" style="display:none;"></div>
         <div class="table-wrap">
           <table id="consultazione-detail-table">
             <thead>
               <tr>
                 <th>Impianto</th><th>Magazzino</th><th>Partita</th>
+                <th title="Copie in DDT in lavorazione (merce in arrivo a Messaggerie, non ancora a giacenza)">DDT in lav.</th><th>Stock rese</th>
                 <th>Disponibilità</th><th>Giacenza</th><th>Impegnato</th><th>Prenotato clienti</th>
               </tr>
             </thead>
@@ -7494,6 +7504,15 @@ function gvRenderTable(rows){
 // magazzini/lotti in elenco non vanno contati, es. resi o riservati). Il
 // codice magazzino può arrivare come "11"/"21" o con testo attorno:
 // matchiamo sul token numerico esatto, non su un "contains" generico.
+// Copie in DDT in lavorazione (incomingQuantity di Messaggerie). Per l'elenco
+// risultati solo magazzini 11 e 21, come la disponibilità; nella scheda tutte le righe.
+function ddtInLavorazioneFromRows(rows, solo11e21 = true){
+  return (rows || []).reduce((sum, r) => {
+    const codice = String(r.warehouse || '').match(/\d+/);
+    if (solo11e21 && !(codice && (codice[0] === '11' || codice[0] === '21'))) return sum;
+    return sum + (Number((r.raw || {}).incomingQuantity) || 0);
+  }, 0);
+}
 function disponibilitaRealeFromRows(rows){
   return (rows || []).reduce((sum, r) => {
     const codice = String(r.warehouse || '').match(/\d+/);
@@ -7573,9 +7592,13 @@ async function runConsultazioneSearch(){
       try {
         const detail = await rpnApiCall(`titoli-detail?ean=${encodeURIComponent(t.ean)}`);
         t.availability = disponibilitaRealeFromRows(detail.availability || []);
+        t.ddtInLavorazione = ddtInLavorazioneFromRows(detail.availability || []);
       } catch (_e) { /* riga lasciata vuota se il dettaglio fallisce */ }
       const cell = tbody.querySelector(`tr[data-ean="${CSS.escape(t.ean)}"] td.consultazione-avail-cell`);
-      if (cell) cell.textContent = t.availability == null ? '' : String(t.availability);
+      if (cell) {
+        cell.textContent = t.availability == null ? '' : String(t.availability);
+        if (t.ddtInLavorazione > 0) cell.insertAdjacentHTML('beforeend', ` <span class="cons-ddt-badge" title="Copie in DDT in lavorazione: in arrivo a Messaggerie, non ancora disponibili">📦 +${t.ddtInLavorazione} in DDT</span>`);
+      }
     });
   } catch (e) {
     countEl.textContent = '';
@@ -7707,6 +7730,8 @@ async function loadConsultazioneDetail(ean, titleHint){
   anagraficaEl.innerHTML = 'Caricamento…';
   tbody.innerHTML = '';
   emptyEl.style.display = 'none';
+  const ddtEl = document.getElementById('consultazione-detail-ddt');
+  ddtEl.style.display = 'none';
 
   try {
     const data = await rpnApiCall(`titoli-detail?ean=${encodeURIComponent(ean)}`);
@@ -7743,12 +7768,22 @@ async function loadConsultazioneDetail(ean, titleHint){
     // "Disponibilità" della tabella risultati (vedi disponibilitaRealeFromRows
     // in runConsultazioneSearch): qui sotto resta solo il dettaglio riga per
     // riga, senza duplicare il totale.
+    const ddtTot = ddtInLavorazioneFromRows(rows, false);
+    if (ddtTot > 0) {
+      ddtEl.innerHTML = `📦 <b>DDT in lavorazione: ${ddtTot} cop${ddtTot === 1 ? 'ia' : 'ie'}</b> — merce in arrivo a Messaggerie, non ancora in giacenza né in disponibilità.`;
+      ddtEl.style.display = 'block';
+    }
+    const num0 = v => (v == null || Number(v) === 0) ? '' : String(v);
     rows.forEach(r => {
+      const raw = r.raw || {};
+      const ddt = Number(raw.incomingQuantity) || 0;
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td>${r.plant || ''}</td>
         <td>${r.warehouse || ''}</td>
         <td>${r.lot || ''}</td>
+        <td>${ddt > 0 ? `<span class="cons-ddt-num">${ddt}</span>` : ''}</td>
+        <td>${num0(raw.blockedStockReturnsQuantity)}</td>
         <td>${r.disponibilita != null ? r.disponibilita : ''}</td>
         <td>${r.giacenza != null ? r.giacenza : ''}</td>
         <td>${r.impegnato != null ? r.impegnato : ''}</td>
