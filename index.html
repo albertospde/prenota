@@ -3465,7 +3465,7 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
     <li>Usa il file del cliente (Excel o PDF) oppure il <b>⬇️ Scarica template</b>. Servono almeno <b>EAN</b> e <b>copie</b>.</li>
     <li>Scegli il file e premi <b>Analizza file</b>.</li>
     <li>Rispondi alle domande che compaiono: <b>codice cliente</b> se manca (puoi cercare la libreria o scartare le righe senza codice), <b>sconto/pagamento occasionale</b> se mancano.</li>
-    <li>Controlla la tabella e la <b>quadratura</b> (righe e copie devono tornare con il file). In tabella vedi le <b>condizioni base</b> del cliente e puoi cambiare copie, sovrasconto e pagamento riga per riga o <b>su tutte le righe</b>; 🗑 toglie una riga.</li>
+    <li>Controlla la tabella e la <b>quadratura</b> (righe e copie devono tornare con il file). In tabella vedi le <b>condizioni base</b> del cliente e puoi cambiare copie, sovrasconto e pagamento riga per riga o <b>su tutte le righe</b>; 🗑 toglie una riga. Se il file non indica sconto, pagamento o n. ordine e la prenotazione li ha già, <b>restano quelli presenti</b> (colonna «Già presenti», in verde): con ✕ li togli.</li>
     <li>Premi <b>Conferma e invia a RPN</b>. Alla fine scarica il riepilogo se ti serve.</li>
   </ol>
   <h5>B bis. Preparare il file per uno o più clienti — riquadro «Scarica cedola per cliente»</h5>
@@ -3529,9 +3529,10 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
             <button type="button" class="btn-secondary btn-sm" id="bulk-mt-pag-btn">Applica</button>
           </div>
           <p class="hint-inline" id="bulk-totali-live" style="display:none; margin:4px 0 8px; font-weight:600;"></p>
+          <div id="bulk-cond-info" class="hint-inline" style="display:none; margin:4px 0 8px;"></div>
           <table id="bulk-diff-table" style="display:none;">
             <thead>
-              <tr><th>EAN</th><th>Cliente</th><th>Cedola</th><th>Attuale</th><th>Nuova</th><th>Sovrasc. %</th><th>Pag(occ)</th><th title="Sconto e pagamento di anagrafica del cliente per il titolo (Messaggerie)">Cond. base</th><th></th></tr>
+              <tr><th>EAN</th><th>Cliente</th><th>Cedola</th><th>Attuale</th><th>Nuova</th><th>Sovrasc. %</th><th>Pag(occ)</th><th title="Condizioni occasionali già sulla prenotazione. In verde quelle mantenute perché il file non le indica, barrate quelle sostituite o tolte">Già presenti</th><th title="Sconto e pagamento di anagrafica del cliente per il titolo (Messaggerie)">Cond. base</th><th></th></tr>
             </thead>
             <tbody id="bulk-diff-tbody"></tbody>
           </table>
@@ -17677,6 +17678,7 @@ function bulkCellaCedola(i, ean, attuale){
   }</select>`;
 }
 
+let bulkLettureCedola = 0; // riletture in corso dopo un cambio cedola
 async function bulkCambiaCedola(i, sel){
   const row = bulkSimpleRows[i];
   if (!row) return;
@@ -17684,16 +17686,30 @@ async function bulkCambiaCedola(i, sel){
   row.cedolaNome = nuova;
   if (bulkDiffRows[i]) { bulkDiffRows[i].cedola = nuova; bulkDiffRows[i].oldQuantity = '—'; }
   // il file che parte con "Conferma" va ricostruito con la cedola scelta
+  bulkMantieniCond(row, null, 'ko'); // le condizioni riprese erano dell'altra cedola
+  bulkSincronizza(i);
   bulkSelectedFile = buildTemplateWorkbook(bulkSimpleRows);
   const cella = document.querySelector(`#bulk-diff-tbody td[data-attuale-idx="${i}"]`);
   if (cella) cella.textContent = '…';
+  // niente invio finché non si sa quali condizioni ci sono sulla nuova cedola
+  const btnInvio = document.getElementById('bulk-confirm-btn');
+  bulkLettureCedola++; btnInvio.disabled = true;
   try {
     const att = await bulkLeggiAttuali([row]);
     const q = att.get(0);
-    if (row.cedolaNome !== nuova) return;
-    if (bulkDiffRows[i]) Object.assign(bulkDiffRows[i], { oldQuantity: q != null ? q : '—', condAttuali: att.condizioni.get(0) || null, attualeStorico: att.fonti.get(0) === 'storico' });
-    if (cella) cella.textContent = q != null ? String(q) + (att.fonti.get(0) === 'storico' ? ' (storico)' : '') : '—';
-  } catch (_e) { if (cella) cella.textContent = '—'; }
+    const j = bulkSimpleRows.indexOf(row); // l'indice può cambiare se nel frattempo si tolgono righe
+    if (row.cedolaNome !== nuova || j < 0) return;
+    const cond = Number(q) > 0 ? att.condizioni.get(0) : null;
+    bulkMantieniCond(row, cond, bulkStatoLettura(att, 0));
+    if (bulkDiffRows[j]) Object.assign(bulkDiffRows[j], { oldQuantity: q != null ? q : '—', condAttuali: att.condizioni.get(0) || null, attualeStorico: att.fonti.get(0) === 'storico' });
+    bulkSincronizza(j);
+    bulkSelectedFile = buildTemplateWorkbook(bulkSimpleRows);
+  } catch (_e) { /* resta "non lette" */ }
+  finally {
+    bulkLettureCedola--;
+    if (!bulkLettureCedola && (bulkSimpleRows.length || bulkManualRows.length)) btnInvio.disabled = false;
+    bulkRenderDiff();
+  }
   showToast(`Riga ${row.ean}: cedola cambiata in ${nuova}.`);
 }
 
@@ -17702,10 +17718,107 @@ async function bulkCambiaCedola(i, sel){
 // ogni modifica aggiorna bulkSimpleRows (il file che parte con "Conferma") e
 // bulkDiffRows (il confronto usato dopo l'invio), stesso indice. Cond. base =
 // sconto/pagamento di anagrafica del cliente (ou-condizioni), solo da leggere.
+// ── Condizioni già presenti ──────────────────────────────────────────────
+// Se il file non porta sconto/pagamento/n. ordine, la riga riprende quelli già in
+// prenotazione e li rimanda insieme alla nuova quantità: così non dipende da cosa fa
+// RPN con le celle vuote (mai verificato) e per i nuovi editori l'upsert non li azzera.
+// row.mant = campi ripresi; row.condGia = condizioni trovate;
+// row.condStato = 'rpn' | 'bookup' | 'storico' | 'ko' (non lette).
+const BULK_COND_CAMPI = ['sovrasconto', 'dilazionePagamento', 'nOrdine'];
+function bulkNormCondGia(c){
+  if (!c) return null;
+  const pag = String(c.dilazionePagamento ?? '').trim();
+  const ord = String(c.nOrdine ?? '').trim();
+  const out = { sovrasconto: bulkNormSovrasconto(c.sovrasconto), dilazionePagamento: /^0*(\.0+)?$/.test(pag) ? '' : pag, nOrdine: ord };
+  return BULK_COND_CAMPI.some(k => out[k]) ? out : null;
+}
+function bulkMantieniCond(row, cond, stato){
+  // se la riga aveva ripreso condizioni da un'altra cedola, prima si tolgono
+  Object.keys(row.mant || {}).forEach(k => { row[k] = ''; });
+  row.mant = {};
+  row.condStato = stato;
+  row.condGia = bulkNormCondGia(cond);
+  if (!row.condGia) return;
+  BULK_COND_CAMPI.forEach(k => {
+    if (String(row[k] ?? '').trim() === '' && row.condGia[k]) { row[k] = row.condGia[k]; row.mant[k] = true; }
+  });
+}
+function bulkStatoLettura(att, i){
+  if (att.get(i) == null) return 'ko';
+  return att.fonti.get(i) === 'storico' ? 'storico' : 'rpn';
+}
+function bulkCondGiaHtml(row, i, manuale){
+  if (row.condStato === 'ko') return '<span style="color:var(--danger); font-weight:700;" title="Non è stato possibile leggere le condizioni già presenti: se c\'erano, riscrivile">⚠️ non lette</span>';
+  const st = row.condStato === 'storico' ? ' <span class="hint-inline" title="Dallo storico GiroManager: può non essere aggiornato">(storico)</span>' : '';
+  if (!row.condGia) return '—' + st;
+  const g = row.condGia;
+  const testo = { sovrasconto: g.sovrasconto + '%',
+    dilazionePagamento: (o => o ? o.label + ' gg' : 'pag. ' + g.dilazionePagamento)(DILAZIONE_OPTIONS.find(o => o.value && o.value === g.dilazionePagamento)),
+    nOrdine: 'ord. ' + g.nOrdine };
+  const pezzi = BULK_COND_CAMPI.filter(k => g[k]).map(k => (row.mant || {})[k]
+    ? `<b style="color:var(--ok);" title="Mantenuta: il file non la indica">${escapeHtml(testo[k])}</b>`
+    : `<s title="Sostituita o tolta">${escapeHtml(testo[k])}</s>`);
+  const togli = Object.keys(row.mant || {}).length
+    ? ` <button type="button" class="ou-mini-btn" title="Non mantenere le condizioni di questa riga: i campi partono vuoti" onclick="bulkTogliMantenute(${i}, ${!!manuale})">✕</button>` : '';
+  return pezzi.join(' · ') + st + togli;
+}
+function bulkTogliMantenute(i, manuale){
+  const row = (manuale ? bulkManualRows : bulkSimpleRows)[i];
+  if (!row) return;
+  Object.keys(row.mant || {}).forEach(k => { row[k] = ''; });
+  row.mant = {};
+  if (manuale) { bulkMostraAnteprimaManuali(bulkManualRows); return; }
+  bulkSincronizza(i);
+  bulkSelectedFile = buildTemplateWorkbook(bulkSimpleRows);
+  bulkRenderDiff();
+}
+// Riepilogo sopra la tabella: quante righe riprendono le condizioni e quali non sono certe.
+function bulkRiepilogoCond(){
+  const el = document.getElementById('bulk-cond-info');
+  if (!el) return;
+  const tutte = [...bulkSimpleRows, ...bulkManualRows];
+  const incomplete = r => BULK_COND_CAMPI.slice(0, 2).some(k => !r[k]);
+  const mant = tutte.filter(r => Object.keys(r.mant || {}).length).length;
+  const sto = tutte.filter(r => r.condStato === 'storico' && (Object.keys(r.mant || {}).length || incomplete(r))).length;
+  const ko = tutte.filter(r => r.condStato === 'ko' && incomplete(r)).length;
+  const righe = n => `${n} ${n === 1 ? 'riga' : 'righe'}`;
+  el.innerHTML = [
+    mant ? `<p style="margin:0; color:var(--ok); font-weight:700;">✓ ${righe(mant)}: condizioni già presenti mantenute (il file non le indicava).</p>` : '',
+    sto ? `<p style="margin:4px 0 0; color:var(--warn-text); font-weight:600;">${righe(sto)}: condizioni lette dallo storico GiroManager, non da RPN. Se hai caricato o modificato queste prenotazioni di recente, controllale.</p>` : '',
+    ko ? `<p style="margin:4px 0 0; color:var(--danger); font-weight:700;">⚠️ ${righe(ko)}: condizioni già presenti non lette. Se c'erano, riscrivile qui sotto o rianalizza il file prima di inviare.</p>` : '',
+  ].join('');
+  el.style.display = el.innerHTML ? 'block' : 'none';
+}
+// Nuovi editori: le condizioni già salvate stanno su BookUp (prenotazioni_manuali).
+async function bulkMantieniManuali(rows){
+  if (!rows.length) return;
+  const k = (ean, ced, cli) => `${String(ean).trim()}|${String(ced ?? '').trim()}|${normCodCli(cli)}`;
+  const trovate = new Map();
+  try {
+    const eans = [...new Set(rows.map(r => String(r.ean).trim()))];
+    const cedole = [...new Set(rows.map(r => String(r.cedolaNome ?? '').trim()))];
+    for (let a = 0; a < eans.length; a += 100) {
+      for (let da = 0; ; da += 1000) {
+        const { data, error } = await sb.from('prenotazioni_manuali')
+          .select('id, ean, n_cedola, codice_cliente, quantita, sconto_occasionale, pagamento_occasionale, numero_ordine_cliente')
+          .in('ean', eans.slice(a, a + 100)).in('n_cedola', cedole).order('id').range(da, da + 999);
+        if (error) throw new Error(error.message);
+        (data || []).filter(x => Number(x.quantita) > 0).forEach(x => trovate.set(k(x.ean, x.n_cedola, x.codice_cliente),
+          { sovrasconto: x.sconto_occasionale, dilazionePagamento: x.pagamento_occasionale, nOrdine: x.numero_ordine_cliente }));
+        if (!data || data.length < 1000) break;
+      }
+    }
+    rows.forEach(r => bulkMantieniCond(r, trovate.get(k(r.ean, r.cedolaNome, r.codiceCliente)), 'bookup'));
+  } catch (e) {
+    console.warn('[BookUp] condizioni già presenti dei nuovi editori non lette:', e.message);
+    rows.forEach(r => bulkMantieniCond(r, null, 'ko'));
+  }
+}
+
 const bulkCondBase = {}; // `${cliente}|${ean}` -> { sconto, pagamento } | null
 function bulkPagOptionsHtml(sel){
   const s = String(sel ?? '');
-  const extra = s && !DILAZIONE_OPTIONS.some(o => o.value === s) ? `<option value="${escapeHtml(s)}" selected>${escapeHtml(s)} (dal file)</option>` : '';
+  const extra = s && !DILAZIONE_OPTIONS.some(o => o.value === s) ? `<option value="${escapeHtml(s)}" selected>${escapeHtml(s)} (codice)</option>` : '';
   return extra + DILAZIONE_OPTIONS.map(o => `<option value="${o.value}" ${o.value === s ? 'selected' : ''}>${o.value ? o.label + ' gg' : '—'}</option>`).join('');
 }
 function bulkCondBaseTxt(cli, ean){
@@ -17720,7 +17833,7 @@ function bulkRenderDiff(){
   const tbody = document.getElementById('bulk-diff-tbody');
   tbody.innerHTML = bulkDiffRows.map((r, i) => {
     const f = pickRowFields(r);
-    if (!f.known) return `<tr><td colspan="9" style="font-family:monospace; font-size:11.5px;">${escapeHtml(JSON.stringify(r))}</td></tr>`;
+    if (!f.known) return `<tr><td colspan="10" style="font-family:monospace; font-size:11.5px;">${escapeHtml(JSON.stringify(r))}</td></tr>`;
     const row = bulkSimpleRows[i] || {};
     return `<tr>
       <td>${escapeHtml(String(f.ean))}</td>
@@ -17730,6 +17843,7 @@ function bulkRenderDiff(){
       <td><input type="number" min="1" class="bu-inp-mini" value="${escapeHtml(String(row.qta ?? f.newQ))}" style="font-weight:700;" onchange="bulkModificaRiga(${i}, 'qta', this.value)" /></td>
       <td><input type="number" min="0" max="20" step="0.01" class="bu-inp-mini" value="${escapeHtml(String(row.sovrasconto ?? ''))}" onchange="bulkModificaRiga(${i}, 'sovrasconto', this.value)" /></td>
       <td><select class="bu-inp-mini" onchange="bulkModificaRiga(${i}, 'dilazionePagamento', this.value)">${bulkPagOptionsHtml(row.dilazionePagamento)}</select></td>
+      <td style="white-space:nowrap;">${bulkCondGiaHtml(row, i, false)}</td>
       <td data-condbase-idx="${i}" style="white-space:nowrap;">${bulkCondBaseTxt(f.libreria, String(f.ean))}</td>
       <td><button type="button" class="ou-mini-btn danger" title="Togli questa riga: non viene inviata" onclick="bulkTogliRiga(${i})">🗑</button></td>
     </tr>`;
@@ -17742,6 +17856,7 @@ function bulkAggiornaTotaliLive(){
   const copie = bulkSimpleRows.reduce((t, r) => t + (Number(r.qta) || 0), 0);
   el.textContent = `Da inviare a RPN: ${bulkSimpleRows.length} righe · ${copie.toLocaleString('it-IT')} copie (le modifiche fatte qui valgono per l'invio)`;
   el.style.display = bulkSimpleRows.length ? 'block' : 'none';
+  bulkRiepilogoCond();
 }
 function bulkSincronizza(i){
   const row = bulkSimpleRows[i], d = bulkDiffRows[i];
@@ -17763,9 +17878,10 @@ function bulkModificaRiga(i, campo, valore){
   } else {
     row[campo] = String(valore ?? '').trim();
   }
+  if (row.mant && row.mant[campo]) delete row.mant[campo]; // scelta a mano: non è più "mantenuta"
   bulkSincronizza(i);
   bulkSelectedFile = buildTemplateWorkbook(bulkSimpleRows);
-  bulkAggiornaTotaliLive();
+  if (campo !== 'qta') bulkRenderDiff(); else bulkAggiornaTotaliLive();
 }
 function bulkTogliRiga(i){
   if (!bulkSimpleRows[i]) return;
@@ -17789,8 +17905,8 @@ function bulkApplicaTutte(campo){
     v = document.getElementById('bulk-mt-pag').value;
   }
   // tutto l'analizzato: righe per RPN e righe dei nuovi editori
-  bulkSimpleRows.forEach((r, i) => { r[campo] = v; bulkSincronizza(i); });
-  bulkManualRows.forEach(r => { r[campo] = v; });
+  bulkSimpleRows.forEach((r, i) => { r[campo] = v; if (r.mant) delete r.mant[campo]; bulkSincronizza(i); });
+  bulkManualRows.forEach(r => { r[campo] = v; if (r.mant) delete r.mant[campo]; });
   if (bulkSimpleRows.length) bulkSelectedFile = buildTemplateWorkbook(bulkSimpleRows);
   bulkRenderDiff();
   if (bulkManualRows.length) bulkMostraAnteprimaManuali(bulkManualRows);
@@ -17903,6 +18019,8 @@ function resetManualInsert(){
 function resetBulkUpload(){
   bulkSelectedFile = null;
   bulkDiffRows = [];
+  bulkSimpleRows = [];
+  document.getElementById('bulk-cond-info').style.display = 'none';
   bulkManualRows = [];
   lastBulkRecap = [];
   document.getElementById('bulk-file-input').value = '';
@@ -17932,6 +18050,8 @@ function resetBulkUpload(){
 function clearBulkSelectionKeepResult(){
   bulkSelectedFile = null;
   bulkDiffRows = [];
+  bulkSimpleRows = [];
+  document.getElementById('bulk-cond-info').style.display = 'none';
   bulkManualRows = [];
   document.getElementById('bulk-file-input').value = '';
   document.getElementById('bulk-summary').style.display = 'none';
@@ -17957,7 +18077,7 @@ function bulkAskOccasionali(chiediSconto, chiediPagamento){
   const giaNelFile = !chiediSconto && bulkAskOccasionali.righeConSconto
     ? `<p class="hint-inline" style="margin:0 0 10px;">Il sovrasconto invece è nel file: lo leggo così com'è (${bulkAskOccasionali.righeConSconto} righe con sovrasconto, le altre senza).</p>` : '';
   const wrap = document.createElement('div');
-  wrap.innerHTML = `${giaNelFile}<p style="margin:0 0 10px;">Il file non ha ${cosa}. Vuoi aggiungerlo a <b>tutte le righe</b> del file? Lascia vuoto per non aggiungerlo.</p>
+  wrap.innerHTML = `${giaNelFile}<p style="margin:0 0 10px;">Il file non ha ${cosa}. Vuoi aggiungerlo a <b>tutte le righe</b> del file? Lascia vuoto per non aggiungerlo${bulkAskOccasionali.mantiene ? ': dove c\'è già una prenotazione restano le condizioni presenti' : ''}.</p>
     ${chiediSconto ? `<div class="field" style="margin:0 0 10px;">
       <label>Sconto occasionale (%)</label>
       <input type="text" inputmode="decimal" class="bk-occ-sconto" placeholder="es. 5" autocomplete="off" style="width:120px;" />
@@ -18355,6 +18475,25 @@ async function bulkLeggiAttuali(righe, btn){
     }
     daRpn.push(i);
   }
+  // Condizioni occasionali dallo storico (la RPC sopra dà solo le quantità). Se questa
+  // lettura fallisce, l'errore fa segnare le righe come "non lette".
+  const leggiCondStorico = async (indici) => {
+    for (let k = 0; k < indici.length; k += 100) {
+      const idxs = indici.slice(k, k + 100), parte = idxs.map(i => righe[i]);
+      const codici = [...new Set(parte.flatMap(r => { const n = normCli(r.codiceCliente); return [String(r.codiceCliente), n, n.padStart(8, '0')]; }))];
+      const cond = {};
+      for (let da = 0; ; da += 1000) {
+        const { data, error } = await sb.from('prenotato_clienti')
+          .select('id, codice_cliente, sconto_occasionale, pagamento_occasionale, num_ordine_cliente, titoli!inner(ean, n_cedola)')
+          .in('codice_cliente', codici).in('titoli.ean', [...new Set(parte.map(r => String(r.ean)))])
+          .in('titoli.n_cedola', [...new Set(parte.map(r => r.cedolaNome))]).order('id').range(da, da + 999);
+        if (error) throw error;
+        (data || []).forEach(x => { cond[`${normCli(x.codice_cliente)}|${x.titoli.ean}|${x.titoli.n_cedola}`] = { sovrasconto: x.sconto_occasionale, dilazionePagamento: x.pagamento_occasionale, nOrdine: x.num_ordine_cliente }; });
+        if (!data || data.length < 1000) break;
+      }
+      idxs.forEach(i => { const r = righe[i], c = cond[`${normCli(r.codiceCliente)}|${r.ean}|${r.cedolaNome}`]; if (c) out.condizioni.set(i, c); });
+    }
+  };
   const leggiStorico = async (indici) => {
     if (!indici.length) return;
     if (btn) btn.textContent = `Lettura quantità attuali (storico, ${indici.length} righe)…`;
@@ -18371,6 +18510,7 @@ async function bulkLeggiAttuali(righe, btn){
         (data || []).forEach(x => { mappa[`${normCli(x.codice_cliente)}|${x.ean}|${x.n_cedola}`] = Number(x.quantita) || 0; });
       }
       indici.forEach(i => { const r = righe[i]; out.set(i, mappa[`${normCli(r.codiceCliente)}|${r.ean}|${r.cedolaNome}`] || 0); out.fonti.set(i, 'storico'); });
+      await leggiCondStorico(indici.filter(i => Number(out.get(i)) > 0));
     } catch (eSt) {
       console.warn('[BookUp] lettura storico quantità attuali non riuscita:', eSt.message);
       indici.forEach(i => out.set(i, null));
@@ -18455,17 +18595,18 @@ async function bulkMostraAnteprimaManuali(rows){
   const copie = rows.reduce((t, r) => t + (Number(r.qta) || 0), 0);
   el.innerHTML = `<p style="margin:0 0 6px; font-weight:700;">🆕 Nuovi editori → salvate su BookUp (non su RPN): ${rows.length} righe · ${copie.toLocaleString('it-IT')} copie</p>
     <div class="table-wrap"><table style="font-size:0.92em;">
-      <thead><tr><th>EAN</th><th>Titolo</th><th>Editore</th><th>Cliente</th><th>Cedola</th><th>Attuale</th><th>Nuova</th><th>Sconto</th><th>Pagamento</th></tr></thead>
-      <tbody>${rows.map(r => {
+      <thead><tr><th>EAN</th><th>Titolo</th><th>Editore</th><th>Cliente</th><th>Cedola</th><th>Attuale</th><th>Nuova</th><th>Sconto</th><th>Pagamento</th><th>Già presenti</th></tr></thead>
+      <tbody>${rows.map((r, i) => {
         const t = titoli[`${r.ean}|${r.cedolaNome}`] || {};
         const att = attuali[`${r.ean}|${r.cedolaNome}|${String(r.codiceCliente).replace(/^0+/, '')}`];
         return `<tr><td>${escapeHtml(String(r.ean))}</td><td>${escapeHtml(t.titolo || '')}</td><td>${escapeHtml(t.editore_nome || '')}</td>
           <td>${escapeHtml(String(r.codiceCliente || ''))}</td><td>${escapeHtml(r.cedolaNome || '')}</td>
           <td>${att != null ? att : '—'}</td><td><b>${escapeHtml(String(r.qta))}</b></td>
-          <td>${r.sovrasconto ? escapeHtml(String(r.sovrasconto)) + '%' : '—'}</td><td>${escapeHtml(String(r.dilazionePagamento || '—'))}</td></tr>`;
+          <td>${r.sovrasconto ? escapeHtml(String(r.sovrasconto)) + '%' : '—'}</td><td>${escapeHtml(String(r.dilazionePagamento || '—'))}</td><td style="white-space:nowrap;">${bulkCondGiaHtml(r, i, true)}</td></tr>`;
       }).join('')}</tbody>
     </table></div>`;
   el.style.display = 'block';
+  bulkRiepilogoCond();
 }
 
 // ---------- Attesa simpatica durante l'analisi del file ----------
@@ -18687,7 +18828,9 @@ async function handleBulkParse(){
     bulkAskOccasionali.righeConSconto = righeConSconto;
     const haPagamento = parsedRows.some(r => r.dilazionePagamento);
     if (!haSconto || !haPagamento) {
-      const occ = await bulkAskOccasionali(!haSconto, !haPagamento);
+      bulkAskOccasionali.mantiene = true; // solo novità: vedi bulkMantieniCond
+      let occ;
+      try { occ = await bulkAskOccasionali(!haSconto, !haPagamento); } finally { bulkAskOccasionali.mantiene = false; }
       if (!occ) { showToast('Analisi annullata.', true); return; }
       if (occ.sconto) parsedRows.forEach(r => { r.sovrasconto = occ.sconto; });
       if (occ.pagamento) parsedRows.forEach(r => { r.dilazionePagamento = occ.pagamento; });
@@ -18816,6 +18959,8 @@ async function handleBulkParse(){
       console.warn('[BookUp] impossibile verificare nuovi editori nel file caricato:', eMm.message);
     }
     bulkManualRows = parsedRows.filter(r => manualKeys.has(`${r.ean}|${r.cedolaNome}`));
+    bulkSimpleRows = []; // via le righe dell'analisi precedente dal riepilogo condizioni
+    await bulkMantieniManuali(bulkManualRows);
     bulkMostraAnteprimaManuali(bulkManualRows);
     const simpleRows = parsedRows.filter(r => !manualKeys.has(`${r.ean}|${r.cedolaNome}`));
     quad.manuali = bulkManualRows; quad.daCaricare = simpleRows;
@@ -18865,7 +19010,14 @@ async function handleBulkParse(){
     try {
       const attuali = await bulkLeggiAttuali(simpleRows, btn);
       result.saved.forEach((r, i) => { const q = attuali.get(i); if (q != null) r.oldQuantity = q; r.condAttuali = attuali.condizioni.get(i) || null; r.attualeStorico = attuali.fonti.get(i) === 'storico'; });
-    } catch (eAtt) { console.warn('[BookUp] lettura quantità attuali non riuscita:', eAtt); }
+      simpleRows.forEach((r, i) => bulkMantieniCond(r, Number(attuali.get(i)) > 0 ? attuali.condizioni.get(i) : null, bulkStatoLettura(attuali, i)));
+    } catch (eAtt) {
+      console.warn('[BookUp] lettura quantità attuali non riuscita:', eAtt);
+      simpleRows.forEach(r => bulkMantieniCond(r, null, 'ko'));
+    }
+    // il file per RPN va ricostruito con le condizioni riprese
+    result.saved.forEach((d, i) => { const r = simpleRows[i]; d.condFile = { sovrasconto: r.sovrasconto, dilazionePagamento: r.dilazionePagamento, nOrdine: r.nOrdine }; });
+    bulkSelectedFile = buildTemplateWorkbook(simpleRows);
     btn.textContent = 'Analisi in corso...';
     showToast('Anteprima pronta: su RPN non è stato scritto ancora niente. Le prenotazioni si caricano solo con "Conferma e invia a RPN".', false, 10000);
 
@@ -18968,6 +19120,8 @@ let lastBulkRecap = []; // [{ean, libraryCode, cedola, oldQuantity, newQuantity,
 
 async function handleBulkConfirm(){
   if (!bulkSelectedFile && !bulkManualRows.length) return;
+  const nonLette = [...bulkSimpleRows, ...bulkManualRows].filter(r => r.condStato === 'ko' && (!r.sovrasconto || !r.dilazionePagamento)).length;
+  if (nonLette && !confirm(`Per ${nonLette} ${nonLette === 1 ? "riga" : "righe"} non ho potuto leggere le condizioni già presenti: se c'erano sconto o pagamento occasionale, potrebbero andare persi.\n\nInvio lo stesso?`)) return;
   const btn = document.getElementById('bulk-confirm-btn');
   const resultEl = document.getElementById('bulk-result');
   btn.disabled = true;
