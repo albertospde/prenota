@@ -3479,6 +3479,7 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
   <ol>
     <li>Scegli giro o cedola e, se vuoi, la libreria o il titolo.</li>
     <li>Vedi le prenotazioni già inserite, libreria per libreria e titolo per titolo.</li>
+    <li><b>Nuovi editori</b> (non ancora su RPN): le loro cedole sono tra le Cedole Extra con 🆕. Dalla cedola premi <b>Apri</b> sul titolo, cambia le copie (<b>0</b> = azzera) e premi <b>Salva</b> sulla riga.</li>
   </ol>
   <p class="bu-guida-tip">💡 Se un titolo è <b>già trasmesso al lancio</b> o già in commercio, BookUp non lo prenota in novità e te lo propone come <b>rifornimento</b>.</p></div>
       </details>
@@ -19389,6 +19390,16 @@ async function onVerificaEanInput(e){
     .map(t => ({ ean: t.ean, titolo: t.titolo, autore: t.autore || '', editore: t.editore || '',
       cedola: { id: t.cedolaId, nome: t.cedolaNome, giroId: t.giroId, giroNome: t.giroNome, cedolaExtra: !!t.cedolaExtra, stato: '' } }));
 
+  // Titoli dei nuovi editori: non sono nell'indice di RPN
+  await verificaManCarica();
+  if (myToken !== _verificaEanSearchToken) return;
+  const giaTrovati = new Set(matches.map(m => `${m.ean}|${m.cedola.nome}`));
+  matches = verificaMan.titoli
+    .filter(t => (String(t.ean).includes(q) || String(t.titolo || '').toLowerCase().includes(q)) && !giaTrovati.has(`${t.ean}|${t.n_cedola}`))
+    .slice(0, 10)
+    .map(t => ({ ean: String(t.ean), titolo: t.titolo || '', autore: t.autore || '', editore: t.editore_nome || '', cedola: verificaCedolaManuale(t.n_cedola) }))
+    .concat(matches);
+
   if (!matches.length) {
     // Indice locale = solo cedole aperte: cerchiamo su RPN (aperte + chiuse).
     dropdown.innerHTML = `<div class="dropdown-empty">Ricerca su RPN in corso (anche cedole chiuse)…</div>`;
@@ -19442,6 +19453,7 @@ async function selectVerificaEan(index){
   verificaFilter.autore = t.autore || '';
   verificaFilter.editore = t.editore || '';
   verificaFilter.eanCedole = [t.cedola];
+  verificaFilter.daRecap = false;
   await caricaCedoleDisponibiliPerEan();
 }
 
@@ -19572,10 +19584,114 @@ function populateVerificaGiroSelect(){
 // ricercare la cedola in liste diverse.
 function verificaCedolaOpt(c){
   const chiusa = c.stato === 'CHI';
-  return { id: c.id, nome: c.nome, stato: chiusa ? 'CHI' : '', label: c.nome + (chiusa ? ' 🔒 (chiusa)' : '') };
+  return { id: c.id, nome: c.nome, stato: chiusa ? 'CHI' : '', label: (verificaSoloBookup(c) ? '🆕 ' : '') + c.nome + (chiusa ? ' 🔒 (chiusa)' : '') };
+}
+
+// ── Nuovi editori in Verifica ────────────────────────────────────────────
+// Titoli e prenotazioni stanno su BookUp (titoli_manuali / prenotazioni_manuali), non su RPN.
+// Alcune loro cedole (es. "CAMPAGNA NN GENNAIO 2027") su RPN non esistono proprio: qui si
+// aggiungono tra le Cedole Extra con id "bu:<nome>".
+const verificaMan = { titoli: [], chiavi: new Set(), soloBookup: [], promessa: null };
+function verificaManCarica(){
+  if (!verificaMan.promessa) verificaMan.promessa = (async () => {
+    const titoli = [];
+    for (let da = 0; ; da += 1000) {
+      const { data, error } = await sb.from('titoli_manuali').select('id, ean, titolo, autore, editore_nome, n_cedola').order('id').range(da, da + 999);
+      if (error) throw new Error(error.message);
+      titoli.push(...(data || []));
+      if (!data || data.length < 1000) break;
+    }
+    const perCedola = {};
+    titoli.forEach(t => { perCedola[t.n_cedola] = (perCedola[t.n_cedola] || 0) + 1; });
+    // Cedola solo di BookUp = in GiroManager non ha altri titoli oltre a quelli dei nuovi editori
+    const solo = [];
+    for (const nome of Object.keys(perCedola)) {
+      const { count, error } = await sb.from('titoli').select('id', { count: 'exact', head: true }).eq('n_cedola', nome);
+      if (error) throw new Error(error.message || 'lettura titoli non riuscita');
+      if ((count || 0) <= perCedola[nome]) solo.push(nome);
+    }
+    verificaMan.titoli = titoli;
+    verificaMan.chiavi = new Set(titoli.map(t => `${t.ean}|${t.n_cedola}`));
+    verificaMan.soloBookup = solo.sort();
+  })().catch(e => { verificaMan.promessa = null; console.warn('[BookUp] nuovi editori non caricati in Verifica:', e.message); });
+  return verificaMan.promessa;
+}
+const verificaSoloBookup = c => String(c && c.id).startsWith('bu:');
+// Cedola di un titolo dei nuovi editori, agganciata a quella RPN con lo stesso nome se c'è
+function verificaCedolaManuale(nome){
+  for (const g of (state.giroList || [])) {
+    const c = (g.cedolaSet || []).find(x => x.nome === nome);
+    if (c) return { id: c.id, nome, giroId: g.id, giroNome: g.nome, cedolaExtra: false, stato: '' };
+  }
+  const x = (state.cedolaExtraList || []).find(c => c.nome === nome);
+  return { id: x ? x.id : 'bu:' + nome, nome, cedolaExtra: true, stato: '' };
+}
+// Le quattro celle modificabili + Salva di una prenotazione di un nuovo editore
+function verificaCelleManuali(m){
+  const v = x => escapeHtml(String(x ?? ''));
+  if (!isAdminUser()) return `<td><b>${v(m.qta ?? 0)}</b></td><td>${v(m.sc ?? '—')}</td><td>${v(m.pag ?? '—')}</td><td>${v(m.ord ?? '—')}</td><td>🔒</td>`;
+  return `<td class="qty-cell"><input type="number" min="0" step="1" value="${v(m.qta ?? 0)}" class="verifica-qty-input" data-orig-qta="${v(m.qta ?? 0)}" /></td>
+    <td class="small-cell"><input type="text" value="${v(m.sc)}" class="verifica-sovrasconto-input" /></td>
+    <td class="small-cell"><select class="verifica-dilazione-input">${bulkPagOptionsHtml(m.pag)}</select></td>
+    <td class="small-cell"><input type="text" value="${v(m.ord)}" class="verifica-nordine-input" /></td>
+    <td><button type="button" class="btn-secondary btn-sm" onclick="saveVerificaManuale(this)" data-ean="${v(m.ean)}" data-libreria="${v(m.cliente)}" data-cedola="${v(m.cedola)}">💾 Salva</button></td>`;
+}
+// Salva su BookUp; il trigger del database aggiorna da solo GiroManager. 0 = prenotazione azzerata.
+async function saveVerificaManuale(btn){
+  const tr = btn.closest('tr');
+  const qtyInput = tr.querySelector('.verifica-qty-input');
+  const testo = qtyInput.value.trim();
+  if (!/^\d+$/.test(testo)) { showToast('Copie: scrivi un numero intero, 0 per azzerare la prenotazione.', true); return; }
+  const qta = Number(testo), prima = Number(qtyInput.dataset.origQta) || 0;
+  const sc = bulkNormSovrasconto(tr.querySelector('.verifica-sovrasconto-input').value);
+  if (sc && !(Number(sc) <= BULK_SOVRA_MAX)) { showToast(`Lo sconto extra deve essere un numero fino al ${BULK_SOVRA_MAX}%.`, true); return; }
+  const pag = tr.querySelector('.verifica-dilazione-input').value || null;
+  const ord = tr.querySelector('.verifica-nordine-input').value.trim() || null;
+  const { ean, libreria, cedola } = btn.dataset;
+  if (qta === 0 && prima > 0 && !confirm(`Azzero la prenotazione?\n\nEAN ${ean} · cliente ${libreria}\n${cedola}: da ${prima} a 0 copie`)) return;
+  btn.disabled = true; btn.textContent = '⏳';
+  try {
+    const { data, error } = await sb.from('prenotazioni_manuali')
+      .update({ quantita: qta, sconto_occasionale: sc ? Number(sc) : null, pagamento_occasionale: pag, numero_ordine_cliente: ord, updated_at: new Date().toISOString() })
+      .eq('ean', ean).eq('n_cedola', cedola).eq('codice_cliente', libreria).select('id');
+    if (error) throw new Error(error.message);
+    if (!data || !data.length) throw new Error('nessuna riga aggiornata (prenotazione non trovata o utenza non abilitata su questo cliente).');
+    qtyInput.value = String(qta);
+    qtyInput.dataset.origQta = String(qta);
+    tr.style.opacity = qta ? '' : '.55';
+    const stessa = r => String(r.codice_cliente) === libreria && r.n_cedola === cedola && String(r.ean) === ean;
+    (verificaRecap.rows || []).filter(stessa).forEach(r => Object.assign(r, { quantita: qta, sconto_occasionale: sc || null, pagamento_occasionale: pag, num_ordine_cliente: ord }));
+    if (verificaEanExport && verificaEanExport.ean === ean) verificaEanExport.rows
+      .filter(r => String(r.codice) === libreria && r.cedola === cedola).forEach(r => Object.assign(r, { copie: qta, sc, pag, nord: ord }));
+    verificaAggiornaTotali();
+    showToast(qta ? `✅ Salvato: ${qta} copie.` : '✅ Prenotazione azzerata.');
+  } catch (e) {
+    showToast('Errore nel salvataggio: ' + e.message, true);
+  } finally {
+    btn.disabled = false; btn.textContent = '💾 Salva';
+  }
+}
+// Riquadri sopra la tabella dopo un salvataggio, senza ridisegnarla (non si perdono le altre modifiche)
+function verificaAggiornaTotali(){
+  const vive = (verificaRecap.rows || []).filter(r => Number(r.quantita) > 0);
+  const val = { copie: vive.reduce((s, r) => s + Number(r.quantita), 0), clienti: new Set(vive.map(r => String(r.codice_cliente))).size, titoli: new Set(vive.map(r => r.ean)).size };
+  document.querySelectorAll('#verifica-result-card [data-verifica-tot]').forEach(el => { el.textContent = val[el.dataset.verificaTot].toLocaleString('it-IT'); });
+}
+// Dal recap di una cedola al dettaglio per cliente di un titolo, e ritorno
+function verificaApriTitoloRecap(ean){
+  const t = (verificaRecap.rows || []).find(r => String(r.ean) === String(ean)) || {};
+  Object.assign(verificaFilter, { ean: String(ean), titolo: t.titolo || '', autore: t.autore || '', editore: t.editore_nome || '', daRecap: true });
+  document.getElementById('verifica-ean-input').value = `${ean}${t.titolo ? ' — ' + t.titolo : ''}`;
+  runVerificaSearch();
+}
+function verificaTornaAlRecap(){
+  Object.assign(verificaFilter, { ean: '', titolo: '', autore: '', editore: '', daRecap: false });
+  document.getElementById('verifica-ean-input').value = '';
+  runVerificaSearch();
 }
 
 function populateVerificaCedolaExtraSelect(){
+  if (!verificaMan.promessa) verificaManCarica().then(() => { if (verificaMan.soloBookup.length) populateVerificaCedolaExtraSelect(); });
   let lista = state.cedolaExtraList || [];
   if (state.verificaStoricoMode) {
     // Storico: cedole extra aperte + quelle chiuse (badge 🔒), unite per id.
@@ -19583,6 +19699,8 @@ function populateVerificaCedolaExtraSelect(){
     const chiuse = (state.cedolaExtraStoricoList || []).filter(c => c.stato === 'CHI');
     lista = lista.concat(chiuse.filter(c => !apertiIds.has(String(c.id))));
   }
+  const nomiRpn = new Set(lista.map(c => c.nome));
+  lista = lista.concat(verificaMan.soloBookup.filter(n => !nomiRpn.has(n)).map(n => ({ id: 'bu:' + n, nome: n })));
   // Mantiene a video solo le cedole extra davvero nel filtro corrente.
   const giaSel = (verificaFilter.cedole || []).map(x => String(x.id));
   msddSetOptions('verifica-select-cedola-extra', lista.map(verificaCedolaOpt), giaSel);
@@ -19732,6 +19850,7 @@ function onVerificaAgenteChange(e){
 }
 
 function resetVerificaSearch(){
+  verificaFilter.daRecap = false;
   verificaFilter.ean = ''; verificaFilter.titolo = '';
   verificaFilter.autore = ''; verificaFilter.editore = '';
   verificaFilter.eanCedole = [];
@@ -20696,6 +20815,7 @@ function verificaRecapGroup(rows, perCedola){
 async function renderVerificaRecap({ cedole, cedolaNomi, libreriaCode, libreriaName }){
   const empty = document.getElementById('verifica-empty');
   empty.textContent = 'Carico il recap da GiroManager...';
+  await verificaManCarica(); // per sapere quali titoli sono dei nuovi editori
   const { data, error } = await sb.rpc('get_prenotato_recap', {
     p_cedola_nomi: cedolaNomi,
     p_codice_cliente: libreriaCode ? String(libreriaCode) : null,
@@ -20723,7 +20843,7 @@ function drawVerificaRecap(){
   const head = document.getElementById('verifica-recap-head');
   const multi = cedole.length > 1;
   const perCedola = multi && verificaRecap.vista === 'cedola';
-  const unaAperta = cedole.length === 1 && cedole[0].stato !== 'CHI';
+  const unaAperta = cedole.length === 1 && cedole[0].stato !== 'CHI' && !verificaSoloBookup(cedole[0]);
   const liveBtn = unaAperta
     ? `<button type="button" class="btn-secondary btn-sm" onclick="runVerificaLive()">🔄 Dato live da RPN (modificabile)</button>` : '';
 
@@ -20740,7 +20860,7 @@ function drawVerificaRecap(){
   const nClienti = new Set(rows.map(r => String(r.codice_cliente))).size;
   const ultimo = rows.map(r => r.importato_at).filter(Boolean).sort().pop();
   const dataFmt = ultimo ? new Date(ultimo).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
-  const kpi = (l, v, money) => `<div class="ordini-kpi-card${money ? ' ordini-kpi-money' : ''}"><div class="ordini-kpi-label">${l}</div><div class="ordini-kpi-value">${v}</div></div>`;
+  const kpi = (l, v, money, tot) => `<div class="ordini-kpi-card${money ? ' ordini-kpi-money' : ''}"><div class="ordini-kpi-label">${l}</div><div class="ordini-kpi-value"${tot ? ` data-verifica-tot="${tot}"` : ''}>${v}</div></div>`;
   // Subtotale copie per cedola (chip sopra la tabella).
   const totPerCedola = new Map();
   rows.forEach(r => totPerCedola.set(r.n_cedola, (totPerCedola.get(r.n_cedola) || 0) + (Number(r.quantita) || 0)));
@@ -20748,9 +20868,9 @@ function drawVerificaRecap(){
 
   head.innerHTML = `
     <div class="ordini-kpi-grid" style="margin:10px 0 4px; max-width:640px; grid-template-columns:repeat(${libreriaCode ? 3 : 4},1fr);">
-      ${kpi(libreriaCode ? 'Prenotato cliente' : (verificaFilter.gruppo ? `Prenotato ${escapeHtml(verificaFilter.gruppo)}` : (isAdminUser() ? 'Prenotato totale' : 'Prenotato tuoi clienti')), totCopie.toLocaleString('it-IT'), true)}
-      ${kpi('Titoli', nTitoli)}
-      ${libreriaCode ? '' : kpi('Librerie', nClienti)}
+      ${kpi(libreriaCode ? 'Prenotato cliente' : (verificaFilter.gruppo ? `Prenotato ${escapeHtml(verificaFilter.gruppo)}` : (isAdminUser() ? 'Prenotato totale' : 'Prenotato tuoi clienti')), totCopie.toLocaleString('it-IT'), true, 'copie')}
+      ${kpi('Titoli', nTitoli, false, 'titoli')}
+      ${libreriaCode ? '' : kpi('Librerie', nClienti, false, 'clienti')}
       ${kpi('Cedole', cedole.length)}
     </div>
     ${multi ? `<div class="recap-chips">${perCedolaTot.sort((a, b) => b[1] - a[1]).map(([n, q]) => `<span class="recap-chip">${escapeHtml(n)}: <b>${q.toLocaleString('it-IT')}</b></span>`).join('')}</div>` : ''}
@@ -20765,12 +20885,27 @@ function drawVerificaRecap(){
   const gruppi = verificaRecapGroup(rows, perCedola);
   const join = s => [...s].join(', ') || '—';
   const colCedola = perCedola ? '<th>Cedola</th>' : '';
+  // Titoli dei nuovi editori (una sola cedola): con il cliente si modificano qui, senza cliente si apre il titolo
+  const manuale = g => !multi && verificaMan.chiavi.has(`${g.ean}|${g.n_cedola}`);
+  const conManuali = gruppi.some(manuale);
+  const colAzioni = conManuali ? '<th></th>' : '';
+  const rigaDi = g => rows.filter(r => String(r.ean) === String(g.ean) && r.n_cedola === g.n_cedola);
   const colCedoleAgg = multi && !perCedola ? '<th>Cedole</th>' : '';
   if (libreriaCode) {
-    thead.innerHTML = `<tr>${colCedola}<th>EAN</th><th>Titolo</th><th>Autore</th><th>Editore</th>${colCedoleAgg}<th>Copie</th><th>Sconto extra</th><th>Pagamento a</th><th>N. Ordine</th></tr>`;
+    thead.innerHTML = `<tr>${colCedola}<th>EAN</th><th>Titolo</th><th>Autore</th><th>Editore</th>${colCedoleAgg}<th>Copie</th><th>Sconto extra</th><th>Pagamento a</th><th>N. Ordine</th>${colAzioni}</tr>`;
   } else {
-    thead.innerHTML = `<tr>${colCedola}<th>EAN</th><th>Titolo</th><th>Autore</th><th>Editore</th>${colCedoleAgg}<th>Copie</th><th>N. librerie</th></tr>`;
+    thead.innerHTML = `<tr>${colCedola}<th>EAN</th><th>Titolo</th><th>Autore</th><th>Editore</th>${colCedoleAgg}<th>Copie</th><th>N. librerie</th>${colAzioni}</tr>`;
   }
+  const celle = g => {
+    const man = manuale(g), righe = man && libreriaCode ? rigaDi(g) : [];
+    if (righe.length === 1) return verificaCelleManuali({ ean: g.ean, cliente: righe[0].codice_cliente, cedola: g.n_cedola, qta: righe[0].quantita,
+      sc: righe[0].sconto_occasionale, pag: righe[0].pagamento_occasionale, ord: righe[0].num_ordine_cliente });
+    const apri = !conManuali ? '' : man
+      ? `<td><button type="button" class="btn-secondary btn-sm" title="Apri le prenotazioni di questo titolo, cliente per cliente" onclick="verificaApriTitoloRecap('${escapeHtml(String(g.ean))}')">✏️ Apri</button></td>` : '<td></td>';
+    return `<td><b>${g.copie.toLocaleString('it-IT')}</b></td>` + (libreriaCode
+      ? `<td>${escapeHtml(join(g.sconti))}</td><td>${escapeHtml(join(g.pagamenti))}</td><td>${escapeHtml(join(g.ordini))}</td>`
+      : `<td>${g.clienti.size}</td>`) + apri;
+  };
   tbody.innerHTML = gruppi.map(g => `
     <tr>
       ${perCedola ? `<td>${escapeHtml(String(g.n_cedola || ''))}</td>` : ''}
@@ -20779,10 +20914,7 @@ function drawVerificaRecap(){
       <td>${escapeHtml(String(g.autore || '—'))}</td>
       <td>${escapeHtml(String(g.editore || '—'))}</td>
       ${multi && !perCedola ? `<td>${escapeHtml(join(g.cedole))}</td>` : ''}
-      <td><b>${g.copie.toLocaleString('it-IT')}</b></td>
-      ${libreriaCode
-        ? `<td>${escapeHtml(join(g.sconti))}</td><td>${escapeHtml(join(g.pagamenti))}</td><td>${escapeHtml(join(g.ordini))}</td>`
-        : `<td>${g.clienti.size}</td>`}
+      ${celle(g)}
     </tr>`).join('');
   table.style.display = 'table';
   empty.style.display = 'none';
@@ -20886,24 +21018,44 @@ async function renderVerificaDaGiroManager({ ean, cedolaNomi, libreriaCode, libr
   if (error) throw new Error(error.message);
   let rows = (data || []).filter(r => Number(r.quantita) > 0 && verificaInGruppo(r.codice_cliente));
 
-  // Editori new entry (prenotazioni_manuali), sola lettura come sempre.
+  // Nuovi editori (prenotazioni_manuali): il trigger le copia già in GiroManager, quindi
+  // SOSTITUISCONO le righe uguali lette sopra (prima si sommavano: copie doppie).
   try {
     let qMan = sb.from('prenotazioni_manuali').select('*').eq('ean', ean);
     if (cedolaNomi.length) qMan = qMan.in('n_cedola', cedolaNomi);
-    if (libreriaCode) qMan = qMan.eq('codice_cliente', libreriaCode);
-    const { data: manRows } = await qMan;
-    (manRows || []).filter(m => verificaInGruppo(m.codice_cliente)).forEach(m => rows.push({
-      codice_cliente: m.codice_cliente, nome_cliente: '🆕', n_cedola: m.n_cedola, quantita: m.quantita,
-      sconto_occasionale: m.sconto_occasionale, pagamento_occasionale: m.pagamento_occasionale,
-      num_ordine_cliente: m.numero_ordine_cliente, importato_at: null,
-    }));
-  } catch (_e) { /* non bloccante */ }
+    if (libreriaCode) qMan = qMan.in('codice_cliente', [...new Set([String(libreriaCode), String(libreriaCode).replace(/^0+/, '')])]);
+    const { data: manTutte, error: errMan } = await qMan;
+    if (errMan) throw new Error(errMan.message);
+    const manRows = (manTutte || []).filter(m => verificaInGruppo(m.codice_cliente));
+    if (manRows.length) {
+      const chiave = r => `${normCodCli(r.codice_cliente)}|${r.n_cedola}`;
+      const man = new Set(manRows.map(chiave));
+      rows = rows.filter(r => !man.has(chiave(r)));
+      const nomi = {};
+      const codici = [...new Set(manRows.map(m => normCodCli(m.codice_cliente)))];
+      try {
+        for (let k = 0; k < codici.length; k += 200) {
+          const { data: an } = await sb.from('anagrafiche_clienti').select('codice_cliente, ragione_sociale').in('codice_cliente', codici.slice(k, k + 200));
+          (an || []).forEach(x => { nomi[normCodCli(x.codice_cliente)] = x.ragione_sociale; });
+        }
+      } catch (_e) { /* resta il codice */ }
+      manRows.filter(m => Number(m.quantita) > 0).forEach(m => rows.push({
+        __manuale: true, ean,
+        codice_cliente: m.codice_cliente, nome_cliente: nomi[normCodCli(m.codice_cliente)] || '', n_cedola: m.n_cedola, quantita: m.quantita,
+        sconto_occasionale: m.sconto_occasionale, pagamento_occasionale: m.pagamento_occasionale,
+        num_ordine_cliente: m.numero_ordine_cliente, importato_at: m.updated_at,
+      }));
+    }
+  } catch (eMan) { console.warn('[BookUp] prenotazioni dei nuovi editori non lette:', eMan.message); }
 
   Object.assign(verificaRecap, {
     rows: rows.map(r => ({ ...r, ean: r.ean || ean, titolo: r.titolo || verificaFilter.titolo || '', editore_nome: r.editore_nome || verificaFilter.editore || '' })),
     cedole: cedolaNomi.map(n => ({ nome: n })), cedolaNomi, libreriaCode: libreriaCode || '', libreriaName: libreriaName || '', ean,
   });
-  const liveBtn = `<button type="button" class="btn-secondary btn-sm" style="margin-left:10px;" onclick="runVerificaLive()">🔄 Dato live da RPN (modificabile)</button>`;
+  // Titolo di un nuovo editore: su RPN non c'è, si modifica direttamente qui
+  const nuovoEditore = cedolaNomi.length > 0 && cedolaNomi.every(n => verificaMan.chiavi.has(`${ean}|${n}`));
+  const tornaBtn = verificaFilter.daRecap ? `<button type="button" class="btn-secondary btn-sm" style="margin-left:10px;" onclick="verificaTornaAlRecap()">← Tutti i titoli della cedola</button>` : '';
+  const liveBtn = tornaBtn + (nuovoEditore ? '' : `<button type="button" class="btn-secondary btn-sm" style="margin-left:10px;" onclick="runVerificaLive()">🔄 Dato live da RPN (modificabile)</button>`);
   if (!rows.length) {
     table.style.display = 'none';
     empty.style.display = 'block';
@@ -20919,10 +21071,10 @@ async function renderVerificaDaGiroManager({ ean, cedolaNomi, libreriaCode, libr
 
   title.insertAdjacentHTML('beforeend', `
     <div class="ordini-kpi-grid" style="margin:10px 0 4px; max-width:420px; grid-template-columns:repeat(2,1fr);">
-      <div class="ordini-kpi-card ordini-kpi-money"><div class="ordini-kpi-label">${libreriaCode ? 'Prenotato cliente' : (verificaFilter.gruppo ? `Prenotato ${escapeHtml(verificaFilter.gruppo)}` : 'Prenotato totale titolo')}</div><div class="ordini-kpi-value">${totCopie.toLocaleString('it-IT')}</div></div>
-      ${libreriaCode ? '' : `<div class="ordini-kpi-card"><div class="ordini-kpi-label">Clienti</div><div class="ordini-kpi-value">${nClienti}</div></div>`}
+      <div class="ordini-kpi-card ordini-kpi-money"><div class="ordini-kpi-label">${libreriaCode ? 'Prenotato cliente' : (verificaFilter.gruppo ? `Prenotato ${escapeHtml(verificaFilter.gruppo)}` : 'Prenotato totale titolo')}</div><div class="ordini-kpi-value" data-verifica-tot="copie">${totCopie.toLocaleString('it-IT')}</div></div>
+      ${libreriaCode ? '' : `<div class="ordini-kpi-card"><div class="ordini-kpi-label">Clienti</div><div class="ordini-kpi-value" data-verifica-tot="clienti">${nClienti}</div></div>`}
     </div>
-    <p class="hint-inline" style="margin:0;">Dato da GiroManager, aggiornato al ${escapeHtml(dataFmt)}. ${liveBtn}</p>`);
+    <p class="hint-inline" style="margin:0;">${nuovoEditore ? `🆕 Nuovo editore: prenotazioni salvate su BookUp, ultima modifica ${escapeHtml(dataFmt)}.${isAdminUser() ? ' Cambia le copie (0 = azzera) e premi Salva sulla riga.' : ''}` : `Dato da GiroManager, aggiornato al ${escapeHtml(dataFmt)}.`} ${liveBtn}</p>`);
 
   verificaEanExport = { ean, libreriaCode, multiCedola, rows: rows.map(r => ({ codice: r.codice_cliente, nome: r.nome_cliente === '🆕' ? '' : (r.nome_cliente || ''), cedola: r.n_cedola || cedolaNomi[0] || '', copie: r.quantita, sc: r.sconto_occasionale, pag: r.pagamento_occasionale, nord: r.num_ordine_cliente })) };
   const cedCol = multiCedola;
@@ -20932,11 +21084,12 @@ async function renderVerificaDaGiroManager({ ean, cedolaNomi, libreriaCode, libr
     <tr>
       <td>${escapeHtml(String(r.nome_cliente || ''))} <span class="hint-inline">(${escapeHtml(String(r.codice_cliente || ''))})</span></td>
       ${cedCol ? `<td>${escapeHtml(String(r.n_cedola || ''))}</td>` : ''}
+      ${r.__manuale ? verificaCelleManuali({ ean, cliente: r.codice_cliente, cedola: r.n_cedola, qta: r.quantita, sc: r.sconto_occasionale, pag: r.pagamento_occasionale, ord: r.num_ordine_cliente }) : `
       <td><b>${escapeHtml(String(r.quantita ?? 0))}</b></td>
       <td>${escapeHtml(String(r.sconto_occasionale ?? '—'))}</td>
       <td>${escapeHtml(String(r.pagamento_occasionale ?? '—'))}</td>
       <td>${escapeHtml(String(r.num_ordine_cliente ?? '—'))}</td>
-      <td><button type="button" class="btn-secondary btn-sm" style="padding:4px 10px;" title="Apri in Inserisci prenotazioni su questa libreria e questo titolo" onclick="verificaApriInInserisci(${i})">✏️</button></td>
+      <td><button type="button" class="btn-secondary btn-sm" style="padding:4px 10px;" title="Apri in Inserisci prenotazioni su questa libreria e questo titolo" onclick="verificaApriInInserisci(${i})">✏️</button></td>`}
     </tr>`).join('');
   table.style.display = 'table';
   empty.style.display = 'none';
@@ -21132,13 +21285,9 @@ async function runVerificaSearch(){
           const cedolaCol2 = multiCedola ? `<td>${escapeHtml(String(r.__cedolaNome || ''))}</td>` : '';
           return `
         <tr>
-          <td>${escapeHtml(String(r.codice_cliente))} <span class="hint-inline" title="Editore non ancora su RPN — modificabile solo da Inserisci prenotazioni">🆕</span></td>
+          <td>${escapeHtml(String(r.codice_cliente))} <span class="hint-inline" title="Nuovo editore: prenotazione salvata su BookUp, non su RPN">🆕</span></td>
           ${cedolaCol2}
-          <td>${escapeHtml(String(r.quantita ?? 0))}</td>
-          <td>${escapeHtml(String(r.sconto_occasionale ?? '—'))}</td>
-          <td>${escapeHtml(String(r.pagamento_occasionale ?? '—'))}</td>
-          <td>${escapeHtml(String(r.numero_ordine_cliente ?? '—'))}</td>
-          <td>🔒</td>
+          ${verificaCelleManuali({ ean, cliente: r.codice_cliente, cedola: r.__cedolaNome, qta: r.quantita, sc: r.sconto_occasionale, pag: r.pagamento_occasionale, ord: r.numero_ordine_cliente })}
         </tr>`;
         }
         const f = pickClientRowFields(r);
@@ -21247,7 +21396,7 @@ async function runVerificaSearch(){
             trovate.push({
               titolo: { ean: m.ean, titolo: tm ? tm.titolo : m.ean, autore: tm ? tm.autore : '', editore: tm ? tm.editore_nome : '' },
               f: { qta: m.quantita, sovrasconto: m.sconto_occasionale, dilazionePagamento: m.pagamento_occasionale, nOrdine: m.numero_ordine_cliente },
-              cedolaNome: m.n_cedola, manuale: true,
+              cedolaNome: m.n_cedola, manuale: true, libreriaManuale: m.codice_cliente,
             });
           });
         }
@@ -21268,14 +21417,23 @@ async function runVerificaSearch(){
 
       const headCedolaCol = multiCedola ? '<th>Cedola</th>' : '';
       thead.innerHTML = `<tr><th>EAN</th><th>Titolo</th><th>Autore</th><th>Editore</th>${headCedolaCol}<th>Copie</th><th>Sconto extra</th><th>Pagamento a</th><th>N. Ordine</th><th></th></tr>`;
-      tbody.innerHTML = trovate.map(({ titolo: t, f, cedolaNome, cedolaStato, storico, manuale }) => {
+      tbody.innerHTML = trovate.map(({ titolo: t, f, cedolaNome, cedolaStato, storico, manuale, libreriaManuale }) => {
         const cedolaCol = multiCedola ? `<td>${escapeHtml(String(cedolaNome || ''))}</td>` : '';
-        const canEdit = isAdminUser() && !storico && !manuale && cedolaStato !== 'CHI';
+        if (manuale) return `
+        <tr>
+          <td>${escapeHtml(t.ean)}</td>
+          <td>${escapeHtml(t.titolo)} 🆕</td>
+          <td>${escapeHtml(String(t.autore ?? '—'))}</td>
+          <td>${escapeHtml(String(t.editore ?? '—'))}</td>
+          ${cedolaCol}
+          ${verificaCelleManuali({ ean: t.ean, cliente: libreriaManuale || libreriaCode, cedola: cedolaNome, qta: f.qta, sc: f.sovrasconto, pag: f.dilazionePagamento, ord: f.nOrdine })}
+        </tr>`;
+        const canEdit = isAdminUser() && !storico && cedolaStato !== 'CHI';
         if (!canEdit) {
           return `
         <tr>
           <td>${escapeHtml(t.ean)}</td>
-          <td>${escapeHtml(t.titolo)}${manuale ? ' 🆕' : ''}</td>
+          <td>${escapeHtml(t.titolo)}</td>
           <td>${escapeHtml(String(t.autore ?? '—'))}</td>
           <td>${escapeHtml(String(t.editore ?? '—'))}</td>
           ${cedolaCol}
@@ -21283,7 +21441,7 @@ async function runVerificaSearch(){
           <td>${escapeHtml(String(f.sovrasconto ?? '—'))}</td>
           <td>${escapeHtml(String(f.dilazionePagamento ?? '—'))}</td>
           <td>${escapeHtml(String(f.nOrdine ?? '—'))}</td>
-          <td>🔒${storico ? ' storico' : ''}${manuale ? ' nuovo editore' : ''}</td>
+          <td>🔒${storico ? ' storico' : ''}</td>
         </tr>`;
         }
         return `
