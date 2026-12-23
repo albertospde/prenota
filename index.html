@@ -745,6 +745,8 @@
   .cons-ddt-avviso{ margin:0 0 10px; padding:9px 13px; border-radius:10px; background:#fff7e6; border:1px solid #f3c97a; color:#8a4b00; font-size:14px; }
   html[data-theme="dark"] .cons-ddt-avviso{ background:rgba(245,158,11,.14); border-color:rgba(245,158,11,.45); color:#fcd34d; }
   .cons-ddt-num{ font-weight:800; color:#b45309; }
+  .cons-arrivo-th{ white-space:normal; min-width:130px; }
+  .cons-arrivo-cell{ white-space:nowrap; }
   .cons-storici{ margin-top:16px; border:1px solid var(--border); border-radius:12px; padding:10px 14px; }
   .cons-storici > summary{ cursor:pointer; font-weight:700; font-size:16px; }
   .cons-storici-body{ margin-top:10px; overflow-x:auto; }
@@ -7554,6 +7556,38 @@ async function consStoriciCarica(){
     body.innerHTML = `<span style="color:var(--danger);">Storici non disponibili: ${escapeHtml(e.message)}</span> <button type="button" class="btn-secondary btn-sm" onclick="consStoriciCarica()">Riprova</button>`;
   }
 }
+// Data prevista di arrivo delle copie in magazzino, inserita in PDE Analisi (Titoli da segnalare agli editori): c'è solo per i
+// titoli ancora senza copie. La vede chiunque usi Consultazione titoli, agenti compresi. RPC msg_arrivi_previsti (SQL in PDE ANALISI/docs/sql)
+const CONS_ARRIVO = 'Data prevista arrivo copie in magazzino';
+async function fetchConsArrivi(eans){
+  const { data, error } = await sb.rpc('msg_arrivi_previsti', { p_eans: [...new Set(eans.filter(Boolean))] });
+  if (error) throw error;
+  return new Map((data || []).map(x => [x.ean, x.arrivo]));
+}
+function consArrivoHtml(iso){
+  if (!iso) return '—';
+  const data = iso.split('-').reverse().join('/');
+  return iso < new Date().toLocaleDateString('sv-SE') ? `<span class="cons-stato ko" title="La data è passata e le copie non sono ancora arrivate">${data}, in ritardo</span>` : `<b>${data}</b>`;
+}
+// Colonna dell'elenco: si aggiunge una volta sola, dopo Disponibilità
+function consArrivoColonna(){
+  const testa = document.querySelector('#consultazione-results-thead tr');
+  if (testa.querySelector('.cons-arrivo-th')) return;
+  const th = document.createElement('th');
+  th.className = 'cons-arrivo-th'; th.textContent = CONS_ARRIVO; th.title = 'Inserita in PDE Analisi per i titoli senza giacenza';
+  testa.children[9].after(th);
+}
+async function fillConsArrivi(titles){
+  let arrivi = null;
+  try { arrivi = await fetchConsArrivi(titles.map(t => t.ean)); } catch (e) { console.warn('Arrivi previsti:', e); }
+  document.querySelectorAll('#consultazione-results-body tr[data-ean]').forEach(tr => {
+    const cella = tr.querySelector('td.cons-arrivo-cell');
+    if (!cella) return;
+    const iso = arrivi && arrivi.get(tr.dataset.ean);
+    cella.innerHTML = arrivi ? consArrivoHtml(iso) : 'n.d.';
+    cella.dataset.sort = iso ? iso.replace(/-/g, '') : '99999999'; // in ordine di data, senza data in fondo
+  });
+}
 function ddtInLavorazioneFromRows(rows, solo11e21 = true){
   return (rows || []).reduce((sum, r) => {
     const codice = String(r.warehouse || '').match(/\d+/);
@@ -7626,7 +7660,9 @@ async function runConsultazioneSearch(){
       return;
     }
     titles.forEach(t => { t.availability = null; }); // valorizzato sotto con la disponibilità reale
+    consArrivoColonna();
     renderConsultazioneResultsRows(titles);
+    fillConsArrivi(titles);
     // Stato vendita + risposta editore: in parallelo alla disponibilità,
     // via edge function ou-titoli (utenze condivise, vale anche per agenti).
     fillConsultazioneStati(titles);
@@ -7759,6 +7795,7 @@ function renderConsultazioneResultsRows(titles){
       <td>${t.price != null ? Number(t.price).toFixed(2) : ''}</td>
       <td>${t.launchDate || ''}</td>
       <td class="consultazione-avail-cell">…</td>
+      <td class="cons-arrivo-cell">…</td>
       <td class="consultazione-sale-cell">…</td>
       <td class="consultazione-resp-cell">…</td>
     `;
@@ -7795,7 +7832,10 @@ async function loadConsultazioneDetail(ean, titleHint){
       <div><b>Prezzo</b>${a.price != null ? Number(a.price).toFixed(2) + ' €' : ''}</div>
       <div><b>Stato vendita</b><span id="cons-det-sale">${escapeHtml(a.saleStatus || '')}</span></div>
       <div><b>Risposta editore</b><span id="cons-det-resp">…</span></div>
+      <div><b>${CONS_ARRIVO}</b><span id="cons-det-arrivo">…</span></div>
     `;
+    const arrivoEl = document.getElementById('cons-det-arrivo'); // l'elemento di questa scheda: se se ne apre un'altra non la tocca
+    fetchConsArrivi([ean]).then(m => { arrivoEl.innerHTML = consArrivoHtml(m.get(ean)); }, e => { console.warn('Arrivi previsti:', e); arrivoEl.textContent = 'n.d.'; });
     fetchConsultazioneStati([ean]).then(() => {
       const s = consStatiCache[ean];
       const saleEl = document.getElementById('cons-det-sale');
