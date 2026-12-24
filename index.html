@@ -2132,13 +2132,13 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
           </div>
 
           <!-- ACCESSO A RPN -->
-          <div class="access-section">
+          <div class="access-section" id="access-section-rpn">
             <h4>🔐 Accesso a RPN</h4>
             <div id="rpn-disconnected-view">
               <p class="hint-inline" style="margin:0 0 8px 0;">
-                Serve solo la prima volta: inserisci la password del tuo account RPN, la salviamo e non te la richiediamo più.
+                Serve solo la prima volta: inserisci utente e password del tuo account RPN, li salviamo e non te li richiediamo più.
               </p>
-              <div class="field field-sm" id="rpn-username-field" style="display:none;">
+              <div class="field field-sm" id="rpn-username-field">
                 <label>Nome utente RPN</label>
                 <input type="text" id="rpn-username" autocomplete="off" />
               </div>
@@ -2147,9 +2147,6 @@ tr.ou-art-diretto td input{ opacity:.45; text-decoration:line-through; }
                 <input type="password" id="rpn-password" autocomplete="off" />
               </div>
               <button class="btn-primary btn-sm" id="rpn-connect-btn">🔓 Collega account</button>
-              <p class="hint-inline" style="margin-top:6px;">
-                <a href="#" id="rpn-username-toggle" style="font-size:12px;">Non è il mio nome utente RPN? Correggilo qui</a>
-              </p>
               <p class="hint-inline" id="rpn-connect-error" style="color:var(--danger); font-weight:600;"></p>
             </div>
             <div id="rpn-connected-view" style="display:none;">
@@ -6979,7 +6976,7 @@ async function initGiriVendita(forceRefresh){
     document.getElementById('gv-filter-agente-wrap').style.display = 'none';
     document.getElementById('gv-kpi-card').style.display = 'none';
     document.getElementById('gv-risultati-card').style.display = 'none';
-    statusEl.innerHTML = '⚠️ Collega prima il tuo account RPN (menu "🔑 Accessi" in alto) per vedere Giri e Cedole.';
+    statusEl.innerHTML = '⚠️ Collega prima il tuo account RPN (🔑 Accessi, in alto a destra) per vedere Giri e Cedole.';
     return;
   }
 
@@ -12007,6 +12004,7 @@ function setRpnConnectedUI(connected, username){
   document.getElementById('rpn-connected-username').textContent = username ? ` (${username})` : '';
   accessState.rpn = connected;
   updateAccessDot();
+  buAggiornaAvvisiRpn();
   if (!connected) {
     const usernameInput = document.getElementById('rpn-username');
     const assegnata = state.miaUtenza && state.miaUtenza.rpn_username;
@@ -12016,17 +12014,9 @@ function setRpnConnectedUI(connected, username){
       const email = document.getElementById('user-chip')?.textContent?.trim() || '';
       usernameInput.value = deriveRpnUsernameFromEmail(email);
     }
-    // Riparte sempre chiusa: l'utente la apre solo se lo username derivato è sbagliato.
-    document.getElementById('rpn-username-field').style.display = 'none';
     document.getElementById('rpn-password')?.focus();
   }
 }
-
-document.getElementById('rpn-username-toggle')?.addEventListener('click', (e) => {
-  e.preventDefault();
-  const field = document.getElementById('rpn-username-field');
-  field.style.display = field.style.display === 'none' ? 'flex' : 'none';
-});
 
 // Menu "⋮" della chip "Account collegato": si apre solo al click, si chiude
 // cliccando altrove o selezionando una voce.
@@ -12066,6 +12056,7 @@ async function connectRpn(){
     loadCedolaExtraList();
     loadGlobalIndex();
     showToast('Account RPN collegato.');
+    if (document.getElementById('section-giri-vendita').style.display !== 'none') initGiriVendita(true);
   } catch (e) {
     errEl.textContent = 'Collegamento fallito: ' + e.message;
   }
@@ -12095,6 +12086,34 @@ function buAggiornaAvvisiMeli(){
   document.querySelectorAll('.bu-meli-avviso').forEach(el => {
     el.style.display = accessState.meli === false && (!el.dataset.soloAgenti || isAgente) ? 'flex' : 'none';
   });
+}
+// Avviso in cima alle sezioni che lavorano con l'utenza RPN personale, quando non è collegata
+function buAggiornaAvvisiRpn(){
+  ['giri-vendita', 'raccolta', 'trasmissione'].forEach(s => {
+    const sez = document.getElementById('section-' + s);
+    if (!sez) return;
+    let el = sez.querySelector(':scope > .bu-rpn-avviso');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'bu-meli-avviso bu-rpn-avviso';
+      el.innerHTML = '<span>⚠️ Per usare questa sezione collega la <b>tua utenza RPN</b>: basta farlo una volta.</span>' +
+        '<button type="button" class="btn-primary btn-sm" onclick="buApriAccessoRpn(event)">🔑 Collega ora</button>';
+      sez.prepend(el);
+    }
+    el.style.display = accessState.rpn === false ? 'flex' : 'none';
+  });
+}
+// "🔑 Collega ora": apre il menu utente sulla parte RPN di Accessi
+function buApriAccessoRpn(e){
+  if (e) e.stopPropagation();
+  document.getElementById('bu-dropdown').style.display = 'block';
+  document.getElementById('bu-user-btn').setAttribute('aria-expanded', 'true');
+  document.getElementById('access-dropdown-panel').style.display = 'block';
+  setTimeout(() => {
+    document.getElementById('access-section-rpn').scrollIntoView({ block: 'nearest' });
+    const u = document.getElementById('rpn-username');
+    (u.value ? document.getElementById('rpn-password') : u).focus();
+  }, 50);
 }
 // "🔑 Collega ora": apre il menu utente sulla parte Messaggerie di Accessi
 function buApriAccessoMeli(e){
@@ -12126,6 +12145,8 @@ document.getElementById('bu-user-btn')?.addEventListener('click', (e) => {
   const dd = document.getElementById('bu-dropdown');
   const apri = dd.style.display === 'none';
   dd.style.display = apri ? 'block' : 'none';
+  // se manca un collegamento i campi utente e password si vedono subito, senza un secondo clic su Accessi
+  if (apri && (accessState.rpn === false || (!isAgente && accessState.meli === false))) document.getElementById('access-dropdown-panel').style.display = 'block';
   document.getElementById('bu-user-btn').setAttribute('aria-expanded', String(apri));
   const rs = document.getElementById('rpn-switch');
   document.getElementById('bu-dd-rpn').style.display = rs && rs.style.display !== 'none' ? '' : 'none';
@@ -12977,7 +12998,7 @@ async function trasmCaricaTitoli(){
     trasmCalcolaAvvisi();
   } catch (e) {
     if (e.status === 428) {
-      statusEl.textContent = 'Account RPN non collegato: collega il tuo account RPN (icona ⋮ in alto) e riprova.';
+      statusEl.textContent = 'Account RPN non collegato: collegalo da 🔑 Accessi, in alto a destra, e riprova.';
     } else {
       statusEl.textContent = 'Errore nel caricamento da RPN: ' + e.message;
     }
@@ -13015,7 +13036,7 @@ async function trasmCaricaTitoliPerRicerca(){
     trasmCalcolaAvvisi();
   } catch (e) {
     if (e.status === 428) {
-      statusEl.textContent = 'Account RPN non collegato: collega il tuo account RPN (icona ⋮ in alto) e riprova.';
+      statusEl.textContent = 'Account RPN non collegato: collegalo da 🔑 Accessi, in alto a destra, e riprova.';
     } else {
       statusEl.textContent = 'Errore nel caricamento da RPN: ' + e.message;
     }
@@ -13096,7 +13117,7 @@ async function trasmCaricaTitoliCedola(){
     trasmRender();
   } catch (e) {
     if (e.status === 428) {
-      statusEl.textContent = 'Account RPN non collegato: collega il tuo account RPN (icona ⋮ in alto) e riprova.';
+      statusEl.textContent = 'Account RPN non collegato: collegalo da 🔑 Accessi, in alto a destra, e riprova.';
     } else {
       statusEl.textContent = 'Errore nel caricamento da RPN: ' + e.message;
     }
@@ -18339,7 +18360,7 @@ async function bulkTrasmissioniTitoli(eans){
     ]);
     (log || []).forEach(l => {
       if (out[l.ean]) return; // il più recente
-      out[l.ean] = { lancio: l.lancio != null ? String(l.lancio) : '', anno: l.data_trasmissione ? new Date(l.data_trasmissione).getFullYear() : '', data: l.data_trasmissione, cedola: l.cedola_nome || '' };
+      out[l.ean] = { lancio: l.lancio != null ? String(l.lancio) : '', anno: !l.data_trasmissione ? '' : l.lancio ? trasmAnnoDelLancio({ numero: l.lancio, dataIscrizione: l.data_trasmissione }) : new Date(l.data_trasmissione).getFullYear(), data: l.data_trasmissione, cedola: l.cedola_nome || '' };
     });
     (lanci || []).filter(l => l.trasmesso_confermato || (Number(l.prenotato_trasmesso) || 0) > 0).forEach(l => {
       if (out[l.ean]) return;
@@ -19979,11 +20000,9 @@ async function loadMiaUtenza(){
   rpnSwitchCarica();
   const u = state.miaUtenza;
   const input = document.getElementById('rpn-username');
-  const toggle = document.getElementById('rpn-username-toggle');
   if (u && u.rpn_username && input) {
     input.value = u.rpn_username;
     input.readOnly = true;
-    if (toggle) toggle.parentElement.style.display = 'none';
     const hint = document.querySelector('#rpn-disconnected-view .hint-inline');
     if (hint) hint.innerHTML = `Utenza RPN assegnata a te: <b>${escapeHtml(u.rpn_username)}</b>. Inserisci la password RPN una volta sola: la salviamo e non te la chiediamo più.`;
   }
